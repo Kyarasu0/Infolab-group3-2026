@@ -1,0 +1,232 @@
+"""processes/(選定 → 学習 → 予測の判定、オーケストレーター)と、それを支える変更のテスト"""
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from experiments.recorder import record_reader
+from experiments.recorder.data_splitter import split_data
+from functions import app_state, backend_settings, data_store, prediction_service, process_loader, training_service
+from models.clustering.clustering_model import ClusteringModel
+from scenarios.scenario_loader import load_scenario
+from scenarios.scenario_runner import ScenarioRunner
+from scenarios.training_data import TrainingData
+
+KEYS = ["n_events", "speed", "speed_cv", "strength_median_g", "strength_cv", "strength_top10_g",
+        "interrupt_rate_per_min", "activity_ratio", "centroid_median_hz", "coverage"]
+JST = timezone(timedelta(hours=9))
+BASE_MS = 1_700_000_000_000
+WINDOW_MS = 300_000
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    """一時の場所に、データ・学習データ・成果物・記録を置く"""
+    monkeypatch.setattr(backend_settings, "DATA_DB_PATH", tmp_path / "ml.db")
+    monkeypatch.setattr(backend_settings, "TRAINING_DATA_PATH", tmp_path / "training_data.npz")
+    monkeypatch.setattr(backend_settings, "ARTIFACTS_DIR", tmp_path / "artifacts")
+    for module in (training_service, prediction_service):
+        monkeypatch.setattr(module, "ARTIFACTS_DIR", tmp_path / "artifacts", raising=False)
+    monkeypatch.setattr(training_service, "TRAINING_DATA_PATH", tmp_path / "training_data.npz")
+    monkeypatch.setattr(prediction_service, "_runners", {})
+    monkeypatch.setattr(record_reader, "RECORDS_DIR", tmp_path / "records")
+    app_state.mode_state.change("train")
+    process_loader.reset_orchestrator()
+    # 学習を速くするため、AE のエポック数を減らした設定にする
+    selection_layer = process_loader.load_process("01_selection_layer")
+    original = selection_layer.load_settings()
+    fast = {**original, "scenario_overrides": {"autoencoder": {"epochs": 20}}}
+    monkeypatch.setattr(selection_layer, "load_settings", lambda: fast)
+    yield fast
+    process_loader.reset_orchestrator()
+
+
+def _iso(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, tz=JST).isoformat()
+
+
+def _add_session(session_id, start_score, end_score, windows=20, user="kawano", shift=0.0, ended=True, breaks=(), seed=0):
+    """1つの作業(連続作業1つ)を、窓と答えつきで入れる。shift は、最後の2割の窓のずれ"""
+    rng = np.random.default_rng(seed + session_id)
+    t0 = BASE_MS + session_id * 20 * 3_600_000
+    rows = []
+    for i in range(windows):
+        values = rng.normal(0, 1, len(KEYS))
+        if shift and i >= int(windows * 0.8):
+            values[:5] += shift
+        rows.append({"window_start": _iso(t0 + i * WINDOW_MS), "window_end": _iso(t0 + (i + 1) * WINDOW_MS), **dict(zip(KEYS, values.tolist()))})
+    data_store.save_windows(user, rows)
+    answers = [{"phase": "start", "answered_at_ms": t0 - 1000, "fatigue": start_score[0], "stress": start_score[1]}]
+    for k, (fatigue, stress) in enumerate(breaks):
+        answers.append({"phase": "break", "answered_at_ms": t0 + (k + 1) * 1000 * 60, "fatigue": fatigue, "stress": stress})
+    answers.append({"phase": "end", "answered_at_ms": t0 + windows * WINDOW_MS + 1000, "fatigue": end_score[0], "stress": end_score[1]})
+    data_store.save_session({"id": session_id, "user_id": user, "status": "ended" if ended else "active", "answers": answers})
+
+
+def _fill(user="kawano"):
+    """低→低 3、低→高(疲労)3、低→高(ストレス)3、高→高(両方)1 の、10作業"""
+    session = 0
+    for _ in range(3):
+        session += 1; _add_session(session, (1, 1), (2, 1), user=user)
+    for _ in range(3):
+        session += 1; _add_session(session, (1, 1), (5, 2), shift=5.0, user=user)
+    for _ in range(3):
+        session += 1; _add_session(session, (1, 1), (2, 5), shift=-5.0, user=user)
+    session += 1; _add_session(session, (4, 4), (5, 5), shift=8.0, user=user)
+
+
+def _layer(name):
+    return process_loader.load_process(name)
+
+
+# ---------------- 01 選定レイヤー ----------------
+def test_選定は_低低_低高_高高で窓を振り分ける(env):
+    _fill()
+    selection = _layer("01_selection_layer").select("kawano")
+    assert selection.ready
+    works = selection.report["continuous_works"]
+    assert (works["low_to_low"], works["low_to_high"], works["high_to_high"]) == (3, 6, 1)
+    # 通常: 低低 3×20 + 低高 6×16(最初の8割)、異常: 低高 6×4 を疲労・ストレスに、高高 20 を「両方」に
+    assert selection.report["windows"]["normal"] == 3 * 20 + 6 * 16
+    assert selection.report["windows"]["abnormal"] == {"both": 20, "fatigue": 12, "stress": 12}
+    data = selection.data
+    assert data.feature_dim == len(KEYS) and data.normal_x.shape[1] == len(KEYS) + 2    # 問題データ + 答え(終了時の疲労・ストレス)
+    assert len(data.normal_groups) == len(data.normal_x) and len(set(data.labeled_groups.tolist())) == 7
+
+
+def test_答えを入力にしない設定なら_列は問題データだけ(env):
+    _fill()
+    settings = {**env, "answers_as_svm_input": False}
+    data = _layer("01_selection_layer").select("kawano", settings).data
+    assert data.feature_dim is None and data.normal_x.shape[1] == len(KEYS)
+
+
+def test_回復した連続作業は使わず_休憩の押し直しは1つにまとめる(env):
+    _fill()
+    _add_session(20, (4, 4), (1, 1))                                      # 高 → 低: 使わない
+    _add_session(21, (1, 1), (5, 5), shift=5.0, breaks=[(2, 2), (3, 3)])  # 休憩の答えを、1分以内に2回(押し直し)
+    layer = _layer("01_selection_layer")
+    works = layer.select("kawano").report["continuous_works"]
+    assert works["recovery_excluded"] == 1
+    assert layer.continuous_works("kawano", env)[-1]["session_id"] == 21
+
+
+def test_状態が足りないときは_理由つきで学習しない(env):
+    for session in range(1, 4):
+        _add_session(session, (1, 1), (2, 1))                             # 通常だけ
+    selection = _layer("01_selection_layer").select("kawano")
+    assert not selection.ready and "異常" in selection.reason
+
+
+# ---------------- 03 予測レイヤー ----------------
+def test_予測の判定は_数と_答えを入力にしていないことを見る(env):
+    report = {"windows": {"normal": 100, "abnormal": {"fatigue": 20, "stress": 20}}, "answers_as_svm_input": False}
+    judge = _layer("03_prediction_layer").judge
+    assert judge(report, True, env)["can_predict"] is True
+    assert judge({**report, "windows": {"normal": 10, "abnormal": {"fatigue": 5}}}, True, env)["can_predict"] is False
+    answers_input = judge({**report, "answers_as_svm_input": True}, True, env)
+    assert answers_input["can_predict"] is False and not answers_input["checks"][3]["ok"]
+
+
+# ---------------- 00 オーケストレーター ----------------
+def test_作業終了を見つけたら_選定_学習_予測の判定まで動き_同じ作業では動かない(env):
+    _fill()
+    orchestrator = process_loader.get_orchestrator()
+    run = orchestrator.tick()
+    assert run["status"] == "learned" and run["user_id"] == "kawano"
+    cv = run["learning"]["cross_validation"]
+    assert cv["status"] == "recorded" and cv["k"] == 5                    # 作業(グループ)が7つあるので、k=5
+    assert run["learning"]["training"]["scenario"] == "01-decoded-to-svm"
+    assert (backend_settings.ARTIFACTS_DIR / "01-decoded-to-svm" / "scenario.json").exists()
+    assert backend_settings.TRAINING_DATA_PATH.exists()
+    assert run["prediction"]["can_predict"] is False                      # 答えを入力にしているので、まだ予測には切り替えられない
+    assert orchestrator.tick() is None                                    # 学習済みの作業では、もう動かない
+    # force なら、もう一度動く(同じ条件の評価は、記録があるので、やり直さない)
+    again = orchestrator.tick(force=True)
+    assert again["status"] == "learned" and again["learning"]["cross_validation"]["status"] == "exists"
+
+
+def test_学習できる数がないときは_理由を記録して_学習済みにする(env):
+    _add_session(1, (1, 1), (2, 1))
+    orchestrator = process_loader.get_orchestrator()
+    run = orchestrator.tick()
+    assert run["status"] == "not_ready" and orchestrator.tick() is None
+
+
+def test_予測モードのあいだは学習しない(env):
+    _fill()
+    app_state.mode_state.change("predict")
+    assert process_loader.get_orchestrator().tick() is None
+    app_state.mode_state.change("train")
+
+
+def test_終了していない作業では学習を始めない(env):
+    _add_session(1, (1, 1), (5, 5), shift=5.0, ended=False)
+    assert process_loader.get_orchestrator().tick() is None
+
+
+def test_全体用は_全員の異常な窓を状態ごとにまとめてクラスタリングする(env):
+    _fill("a")
+    for session in range(11, 21):
+        _add_session(session, (1, 1), (5, 2) if session % 2 else (2, 5), shift=5.0 if session % 2 else -5.0, user="b")
+    orchestrator = process_loader.load_process("00_orchestrator").Orchestrator(role="global")
+    run = orchestrator.tick()
+    clusters = run["learning"]["clusters"]
+    assert set(clusters) == {"both", "fatigue", "stress"}
+    assert all(sum(info["cluster_sizes"]) == info["windows"] and info["method"] == "ward" for info in clusters.values())
+    assert (backend_settings.ARTIFACTS_DIR / "global" / "clustering" / "fatigue.joblib").exists()
+
+
+def test_APIで状態を見て_今すぐ1回動かせる(env):
+    import server
+    client = TestClient(server.app)
+    _fill()
+    assert client.get("/api/process/status").json()["runs"] == []
+    body = client.post("/api/process/run", json={}).json()
+    assert body["ran"] is True and body["result"]["status"] == "learned"
+    assert client.post("/api/process/run", json={}).json() == {"ran": False, "result": None}
+    assert client.get("/api/process/status").json()["runs"][0]["status"] == "learned"
+
+
+# ---------------- 支える変更 ----------------
+def test_作業のグループを同じfoldに入れて分ける(env):
+    _fill()
+    data = _layer("01_selection_layer").select("kawano").data
+    plan = {"method": "kfold", "k": 5, "stratified": True, "seed": 0}
+    for train, test in split_data(data, plan):
+        assert not set(train.normal_groups.tolist()) & set(test.normal_groups.tolist())
+        assert not set(train.labeled_groups.tolist()) & set(test.labeled_groups.tolist())
+    with pytest.raises(ValueError, match="作業"):
+        list(split_data(data, {**plan, "k": 20}))
+
+
+def test_学習データを保存して読み直せる_グループも答えの列数も残る(env, tmp_path):
+    _fill()
+    data = _layer("01_selection_layer").select("kawano").data
+    data.to_npz(tmp_path / "d.npz")
+    loaded = TrainingData.from_npz(tmp_path / "d.npz")
+    assert loaded.feature_dim == data.feature_dim and (loaded.labeled_groups == data.labeled_groups).all()
+    sub = loaded.subset(np.arange(5), np.arange(3))
+    assert len(sub.normal_groups) == 5 and len(sub.labeled_groups) == 3
+
+
+def test_答えも入力にしたモデルは_答えなしでは予測できない(env):
+    _fill()
+    data = _layer("01_selection_layer").select("kawano").data
+    scenario = load_scenario("01-decoded-to-svm")
+    scenario["parameters"] = {"autoencoder": {"epochs": 20}}
+    runner = ScenarioRunner(scenario)
+    runner.fit(data)
+    assert runner.feature_dim == len(KEYS) and len(runner.predict(data.labeled_x[:3])) == 3
+    with pytest.raises(ValueError, match="答え"):
+        runner.predict(data.labeled_x[:3, : len(KEYS)])
+
+
+def test_ウォード法は_新しいデータを一番近い中心に割り当てる():
+    rng = np.random.default_rng(0)
+    x = np.vstack([rng.normal(0, 0.3, (30, 3)), rng.normal(6, 0.3, (30, 3))])
+    model = ClusteringModel({"method": "ward", "n_clusters": 2, "seed": 0})
+    model.fit(x)
+    assert len(set(model.predict(x[:30]))) == 1 and model.predict([[0, 0, 0]]) != model.predict([[6, 6, 6]])
+    assert model.describe()["cluster_count"] == 2

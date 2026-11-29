@@ -1,0 +1,5 @@
+{
+  "method": "ward",
+  "n_clusters": 3,
+  "seed": 0
+}
