@@ -61,6 +61,15 @@ def read_windows_by_Kyarasu(user_id: str) -> list:
     return rows
 
 
+def _with_numbers(row: dict) -> dict:
+    """windows.csv の値は文字列なので、数の列は数にして、個人用ML に送る(空欄は None、時刻の列は、そのまま)"""
+    out = {}
+    for key, value in row.items():
+        number = _num(value)
+        out[key] = value if key in ("window_start", "window_end") else (number if number is not None else (None if value in ("", None) else value))
+    return out
+
+
 def _load_state() -> dict:
     try:
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -113,7 +122,7 @@ def send_new_windows_by_Kyarasu(user_id: str, import_to_hub=_import_to_hub) -> d
                 handled[row["window_start"]] = reason
         if send:
             import_to_hub(user_id, send)                      # 失敗したら、ここで例外 → 次の機会にやり直す
-            ml_forward.enqueue_windows_by_Kyarasu(user_id, send)
+            ml_forward.enqueue_windows_by_Kyarasu(user_id, [_with_numbers(r) for r in send])
             for row in send:
                 handled[row["window_start"]] = "sent"
         STATE_FILE.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")

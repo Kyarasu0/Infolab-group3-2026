@@ -294,3 +294,39 @@ def test_ウォード法は_新しいデータを一番近い中心に割り当�
     model.fit(x)
     assert len(set(model.predict(x[:30]))) == 1 and model.predict([[0, 0, 0]]) != model.predict([[6, 6, 6]])
     assert model.describe()["cluster_count"] == 2
+
+
+def test_文字列で届いた数値の窓も_選定で使える(env):
+    """collect.py の windows.csv の値は、文字列("6.18")で届くことがある(空欄は "")"""
+    _fill()
+    stringified = []
+    for window in data_store.list_windows("kawano"):
+        window = {k: (str(v) if k in KEYS else v) for k, v in window.items() if k != "user_id"}
+        stringified.append(window)
+    data_store.save_windows("textual", stringified[:20])
+    layer = _layer("01_selection_layer")
+    assert layer._number("6.18") == 6.18 and layer._number("") is None and layer._number(None) is None and layer._number("abc") is None
+    works = layer.continuous_works(None, env)
+    assert any(w["windows"] for w in works)
+    assert layer._features(stringified[0], KEYS) is not None
+
+
+def test_空欄が少ない窓は中央値で埋めて使い_多い窓は使わない(env):
+    """collect.py は、打鍵が少ない窓の speed_cv や strength_top10_g を空欄にする"""
+    _fill()
+    layer = _layer("01_selection_layer")
+    base = layer.select("kawano", env)
+    assert base.report["windows"]["imputed"] == 0
+    # 窓の特徴量を、2つ空欄にしたデータ(全部の窓)でも、学習用に選べる
+    import sqlite3, json
+    with sqlite3.connect(backend_settings.DATA_DB_PATH) as db:
+        for row_id, values in db.execute("SELECT rowid, values_json FROM windows").fetchall():
+            d = json.loads(values)
+            d["speed_cv"], d["strength_top10_g"] = "", ""
+            db.execute("UPDATE windows SET values_json = ? WHERE rowid = ?", (json.dumps(d), row_id))
+    imputed = layer.select("kawano", env)
+    assert imputed.ready and imputed.report["windows"]["imputed"] == imputed.report["windows"]["normal"] + sum(imputed.report["windows"]["abnormal"].values())
+    assert imputed.report["feature_medians"]["speed_cv"] == 0.0              # 全部が空欄の特徴量は、0 で埋める
+    # 空欄を許す数を0にすると、空欄のある窓は、全部使われない
+    strict = layer.select("kawano", {**env, "max_missing_features": 0})
+    assert not strict.ready and strict.report["windows"]["dropped_missing"] > 0

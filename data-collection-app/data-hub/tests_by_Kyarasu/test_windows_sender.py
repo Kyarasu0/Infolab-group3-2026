@@ -61,3 +61,11 @@ def test_林のDBへの保存に失敗したら_送った扱いにせず_次に�
         sender.send_new_windows_by_Kyarasu("kawano", import_to_hub=broken)
     assert forwarded == []
     assert sender.send_new_windows_by_Kyarasu("kawano", import_to_hub=lambda u, r: None)["sent"] == 1
+
+
+def test_個人用MLには_数値を数にして送る(env):
+    path, forwarded, imported = env
+    _write(path, [_row("2026-11-30T10:00:00")])
+    sender.send_new_windows_by_Kyarasu("kawano", import_to_hub=lambda user, rows: imported.append(rows))
+    sent = forwarded[0][1][0]
+    assert sent["speed"] == 5.0 and sent["n_events"] == 300 and sent["window_start"] == "2026-11-30T10:00:00"
