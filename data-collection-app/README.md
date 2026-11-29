@@ -26,3 +26,26 @@ data-collection-app/start.sh            # センサのないPCで試す(data-hub
 3. 作業終了(ボタン、または自動終了)→ `ml` が、選定 → 学習 → 予測の判定を、自動で動かす(`ml/processes/README.md`)。
 
 人のコード(`data-hub/`)に足した部分は、`..._by_Kyarasu` のファイルと、「追加理由」のコメントで分けてあります。
+
+## ラズパイで動かす(SSH でつないで起動する)
+```bash
+# 1. ラズパイに入る(Mac のターミナルから)
+ssh <ユーザー名>@<ラズパイのIP>
+
+# 2. 初回だけ: リポジトリを取ってきて、準備する(python3-venv と nodejs / npm が要る)
+git clone https://github.com/Kyarasu0/Infolab-group3-2026.git
+cd Infolab-group3-2026/data-collection-app
+./setup.sh pi                  # センサの通信ライブラリ(smbus2)と numpy が無いと、注意が出る
+
+# 3. 切断しても止まらないように、tmux の中で起動する
+tmux new -s app                # (tmux が無ければ sudo apt install tmux)
+./start.sh pi                  # 起動すると、URL が表示される
+#   切り離す: Ctrl+b を押して、d      戻る: tmux attach -t app      止める: tmux の中で Ctrl+C
+
+# 4. 初回だけ: 利用者を登録する(ID は、計測の名前になる)。別の ssh の画面か、Ctrl+b c で開いた新しい窓で実行する
+curl -X POST http://localhost:8000/api/v1/users -H "Content-Type: application/json" -d '{"user_id":"kawano","display_name":"川野"}'
+```
+- アンケートは、スマホで `http://<ラズパイのIP>:8000/app`(起動時に表示される)。学習の画面は、`http://<ラズパイのIP>:5173`。
+- 更新するときは、`git pull` して、もう一度 `./setup.sh pi`、`./start.sh pi`。
+- センサは I2C を有効にして、`i2cdetect -y 1` で `53` が出ることを確かめる(`collect/` の PDF を参照)。ラズパイの時刻が、ネットで合っていること。
+- ログ: 計測は `collect/start_by_Kyarasu.log` と `collect/data/<名前>/`、サーバ側は tmux の画面に出る。

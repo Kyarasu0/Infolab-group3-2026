@@ -53,4 +53,5 @@ echo "[start] バックエンド起動: http://localhost:${ML_BACKEND_PORT}(${MO
 
 # 3. フロントエンドを起動する(http://localhost:5173)
 cd 1-Frontend
-npm run dev
+# ML_FRONTEND_LAN=1 のときは、同じネットワークの別の PC・スマホからも開けるようにする(ラズパイに SSH でつないで起動するとき)
+if [[ "${ML_FRONTEND_LAN:-0}" == "1" ]]; then npm run dev -- --host; else npm run dev; fi

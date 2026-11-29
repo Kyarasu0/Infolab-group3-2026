@@ -1,13 +1,14 @@
 """02 学習レイヤー: シナリオに沿って入力を渡して学習し、評価して、重みを保存する
 
-個人用(personal): シナリオ(AE → SVM → クラスタリング)を学習する。
+個人用(personal): 通常と異常の両方(AE と SVM)がそろえば、シナリオ(AE → SVM → クラスタリング)を学習する。
+  片方しかないときは、できる部品だけを学習して、artifacts/partial/ に保存する(通常だけ: AE、異常だけ: SVM とクラスタリング)。
   1. 選定したデータを、学習データのファイルに保存する(画面の散布図などは、このファイルを使う)
   2. k分割交差検証で評価して、記録者(experiments)に記録する。同じ作業の窓は、同じ fold に入れる
-     (同じ条件の記録が、すでにあれば、もう一度は評価しない)
+     (同じ条件の記録が、すでにあれば、もう一度は評価しない。作業が足りないなど、評価できないときは、評価だけやめて、学習は続ける)
   3. 全データで学習して、重み・構成・結果を artifacts/ に保存する(画面の散布図・誤差の分布に出る)
 全体用(global): 全員の異常な窓を、疲労・ストレス・両方ごとに、まとめてクラスタリングする(AE・SVM は使わない)
 """
-import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -17,13 +18,20 @@ from experiments.recorder import record_reader
 from experiments.recorder.evaluation_plan import load_plan
 from experiments.recorder.experiment_recorder import build_experiment, execute_experiment
 from experiments.recorder.run_key import make_run_key
+from models.autoencoder.autoencoder import Autoencoder
 from models.clustering.clustering_model import ClusteringModel
 from models.common import load_json, save_json
+from models.svm.svm_classifier import SvmClassifier
+from scenarios.scenario_loader import load_scenario, merge_parameters
 from functions import backend_settings, prediction_service, training_service
 
 
 def learn_personal(selection, settings: dict, on_epoch=None) -> dict:
-    """個人用: 評価(k分割交差検証)と、全データでの学習"""
+    """個人用: 両方そろえば、評価(k分割交差検証)と全データでの学習。片方だけなら、できる部品だけ学習する"""
+    parts = selection.report["parts"]
+    if not (parts["autoencoder"] and parts["svm"]):
+        return _learn_parts(selection, settings, on_epoch)
+    shutil.rmtree(backend_settings.ARTIFACTS_DIR / "partial", ignore_errors=True)       # 部品だけの古い結果は、もう要らない
     data, scenario = selection.data, settings["scenario"]
     path = backend_settings.TRAINING_DATA_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -50,16 +58,55 @@ def _cross_validate(data, settings: dict, path, on_epoch) -> dict:
     scenario = experiment["scenario"]
     experiment["run_key"] = make_run_key(scenario["pipeline"], scenario["parameters"], experiment["plan"], experiment["data_hash"])
 
-    # 3. 同じ条件の記録があれば、評価しない。なければ、評価して記録する
+    # 3. 同じ条件の記録があれば、評価しない。なければ、評価して記録する(評価できなくても、学習は止めない)
     existing = record_reader.find_by_run_key(experiment["run_key"])
     if existing:
         return {"status": "exists", "k": k, "record_id": existing["id"], "summary": existing["summary"]}
-    record = execute_experiment(experiment, data, note="自動(作業終了)", on_epoch=on_epoch)
+    try:
+        record = execute_experiment(experiment, data, note="自動(作業終了)", on_epoch=on_epoch)
+    except ValueError as error:
+        return {"status": "skipped", "reason": f"評価できませんでした: {error}"}
     return {"status": "recorded", "k": k, "record_id": record["id"], "summary": record["summary"]}
 
 
+def _learn_parts(selection, settings: dict, on_epoch=None) -> dict:
+    """通常だけ・異常だけのとき: 材料がある部品だけを、別々に学習して、artifacts/partial/ に保存する"""
+    data, parts = selection.data, selection.report["parts"]
+    out_dir = backend_settings.ARTIFACTS_DIR / "partial"
+    scenario = load_scenario(settings["scenario"])
+    if settings.get("scenario_overrides"):
+        from experiments.recorder.experiment_recorder import apply_overrides
+        scenario = apply_overrides(scenario, settings["scenario_overrides"])
+    parameters = merge_parameters(scenario)
+    result = {"partial": True, "trained": [], "skipped": {}}
+
+    if parts["autoencoder"]:
+        feature_columns = data.feature_dim or data.normal_x.shape[1]
+        autoencoder = Autoencoder(parameters["autoencoder"])
+        autoencoder.fit(data.normal_x[:, :feature_columns], on_epoch)
+        autoencoder.save(out_dir / "autoencoder")
+        result["trained"].append("autoencoder")
+        result["autoencoder"] = {"normal_windows": int(len(data.normal_x)), "anomaly_threshold": float(autoencoder.anomaly_threshold)}
+    else:
+        result["skipped"]["autoencoder"] = "通常の窓が足りません"
+    if parts["svm"]:
+        svm = SvmClassifier(parameters["svm"])
+        svm.fit(data.labeled_x, data.labels)
+        svm.save(out_dir / "svm.joblib")
+        result["trained"].append("svm")
+    else:
+        result["skipped"]["svm"] = "異常が2種類以上そろっていません"
+    for label in parts["clustering"]:
+        model = ClusteringModel(parameters["clustering"])
+        model.fit(data.labeled_x[data.labels == label])
+        model.save(out_dir / "clustering" / f"{label}.joblib")
+        result["trained"].append(f"clustering:{label}")
+    save_json(result, out_dir / "result.json")
+    return result
+
+
 def learn_global(selection, settings: dict) -> dict:
-    """全体用: 異常な窓を、状態ごとにクラスタリングして、中心を保存する"""
+    """全体用: 異常な窓を、状態ごとにクラスタリングして、中心を保存する(使うのは、窓が足りている状態だけ)"""
     data = selection.data
     out_dir = backend_settings.ARTIFACTS_DIR / "global"
     clusters = {}

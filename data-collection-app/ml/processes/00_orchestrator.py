@@ -77,6 +77,8 @@ class Orchestrator:
         run["selection"] = selection.report
         if not selection.ready:
             return self._finish(run, session_ids, "not_ready", selection.reason, started)
+        if self.role == "global" and not selection.report["parts"]["clustering"]:
+            return self._finish(run, session_ids, "not_ready", "クラスタリングする異常な窓が足りません", started)
 
         # 02 学習(別スレッドの「作業」として動かし、画面の学習状況に、進み具合を出す)
         scenario = settings["scenario"] if self.role == "personal" else "global-clustering"
@@ -94,7 +96,7 @@ class Orchestrator:
         run["learning"] = job["result"]
 
         # 03 予測: 予測モードに切り替えられる数があるか(判定だけ)
-        run["prediction"] = prediction_layer.judge(selection.report, True, settings)
+        run["prediction"] = prediction_layer.judge(selection.report, not run["learning"].get("partial"), settings)
         return self._finish(run, session_ids, "learned", "", started)
 
     def _finish(self, run: dict, session_ids: list, status: str, reason: str, started: float) -> dict:
