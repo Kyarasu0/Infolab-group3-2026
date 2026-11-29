@@ -19,6 +19,8 @@ from pathlib import Path
 import windows_sender_by_Kyarasu as sender
 
 COLLECT_DIR = Path(os.environ.get("COLLECT_DIR", Path(__file__).resolve().parents[1] / "collect"))
+# センシングアプリ(sensing_application/)の場所。センサは同時に1つのプログラムしか読めないので、計測の前に止める
+SENSING_DIR = Path(os.environ.get("SENSING_DIR", Path(__file__).resolve().parents[2] / "sensing_application"))
 
 
 def _enabled() -> bool:
@@ -34,11 +36,19 @@ def _command(*args: str) -> list:
 _stopping: dict = {}                                          # 止めている最中のスレッド(休憩のあとの再開が、早すぎたときのため)
 
 
+def _stop_sensing_app() -> None:
+    """センシングアプリが、センサを読んでいたら、止める(動いていなければ、何も起きない)"""
+    script = SENSING_DIR / "stop.sh"
+    if script.is_file():
+        subprocess.run(["bash", str(script)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+
+
 def _start(user_id: str) -> None:
     pending = _stopping.get(user_id)
     if pending and pending.is_alive():                        # 止まるのを待ってから、始める
         pending.join(timeout=70)
     try:
+        _stop_sensing_app()                                   # 追加理由: センサの取り合いで、どちらのデータも壊れないようにするため
         COLLECT_DIR.mkdir(parents=True, exist_ok=True)
         log = open(COLLECT_DIR / "start_by_Kyarasu.log", "a", encoding="utf-8")
         subprocess.Popen(_command("start", "--name", user_id, "--mac", os.getenv("COLLECT_MAC", "")), cwd=COLLECT_DIR,

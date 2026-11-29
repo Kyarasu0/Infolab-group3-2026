@@ -57,3 +57,12 @@ def test_休憩の再開が早すぎても_止まるのを待ってから始め�
     control.start_collect_by_Kyarasu("kawano")                    # 止めている最中に、再開
     assert _wait(FAKE.with_name("called_stop.txt"))
     assert _wait(FAKE.with_name("called_start.txt"))              # 止まったあとに、始まる
+
+
+def test_計測を始める前に_センシングアプリを止める(fake, tmp_path, monkeypatch):
+    sensing = tmp_path / "sensing_application"
+    sensing.mkdir()
+    (sensing / "stop.sh").write_text(f"#!/usr/bin/env bash\ntouch {tmp_path}/sensing_stopped\n")
+    monkeypatch.setattr(control, "SENSING_DIR", sensing)
+    control.start_collect_by_Kyarasu("kawano")
+    assert _wait(FAKE.with_name("called_start.txt")) and _wait(tmp_path / "sensing_stopped")
