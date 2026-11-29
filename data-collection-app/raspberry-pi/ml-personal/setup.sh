@@ -2,7 +2,7 @@
 # 初回用: Python環境とnpmの依存を用意する(何度実行してもよい)
 #
 # 使い方(どこから実行してもよい):
-#   machine-learning/setup.sh
+#   ml-personal/setup.sh
 # 終わったら、起動は start.sh を使う
 #
 # 【全体の流れ】
@@ -29,4 +29,4 @@ echo "[setup] npmの依存: OK"
 if [[ ! -f data/training_data.npz ]]; then
   echo "[setup] 注意: data/training_data.npz がありません。学習・実験は、データを置くまでエラーになります(data/README.md)"
 fi
-echo "[setup] 完了。起動は machine-learning/start.sh"
+echo "[setup] 完了。起動は ml-personal/start.sh"

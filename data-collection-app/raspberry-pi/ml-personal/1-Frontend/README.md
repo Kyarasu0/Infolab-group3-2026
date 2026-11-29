@@ -4,7 +4,7 @@
 見た目は、KyarasuDailyTracker(元は Idisclosure#3)と同じ、濃い青緑の背景・シアンの文字・Makinas フォントです。
 
 ## 起動
-`machine-learning/start.sh` でバックエンドと一緒に起動するのが簡単です(初回は `setup.sh`)。
+`ml-personal/start.sh` でバックエンドと一緒に起動するのが簡単です(初回は `setup.sh`)。
 フロントだけ起動するとき: `npm install && npm run dev`(http://localhost:5173)。`/api` は、バックエンド(既定 8000番。`ML_BACKEND_PORT` で変更)に中継されます。
 
 - ビルドと型の確認: `npm run build`

@@ -3,8 +3,8 @@
 # 初回は、先に setup.sh を実行する
 #
 # 使い方(どこから実行してもよい):
-#   machine-learning/start.sh            # 学習モードで起動
-#   machine-learning/start.sh predict    # 予測モードで起動
+#   ml-personal/start.sh            # 学習モードで起動
+#   ml-personal/start.sh predict    # 予測モードで起動
 # 止めるときは Ctrl+C(バックエンドも一緒に止まる)
 #
 # 環境変数: ML_BACKEND_PORT(既定 8000)。そのほかの ML_* は README.md を参照
@@ -24,7 +24,7 @@ if [[ "$MODE" != "train" && "$MODE" != "predict" ]]; then
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")"
 if [[ ! -d .venv || ! -d 1-Frontend/node_modules ]]; then
-  echo "[start] 初回の準備が済んでいません。先に machine-learning/setup.sh を実行してください" >&2
+  echo "[start] 初回の準備が済んでいません。先に ml-personal/setup.sh を実行してください" >&2
   exit 1
 fi
 export ML_BACKEND_PORT="${ML_BACKEND_PORT:-8000}"   # フロントの中継先(vite.config.ts)も、これを読む

@@ -5,7 +5,7 @@ APIの一覧(名前・メソッド・パス・担当のファイル・使える�
 (例: api/get-health.py の get_health)。このファイルは、起動と登録だけを持つ。
 モードや実行中の処理などの共有する状態は functions/app_state.py に、1か所だけ置く。
 
-起動(machine-learning/ で実行):
+起動(ml-personal/ で実行):
     PYTHONPATH=. .venv/bin/uvicorn server:app --app-dir 2-Backend --port 8000
 
 【ファイル全体の流れ】

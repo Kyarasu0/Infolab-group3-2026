@@ -1,0 +1,817 @@
+"""
+打鍵データ収集プログラム（学習用データの収集用・試験版）
+
+普段どおり MacBook で作業している間、ラズパイが裏で振動を記録し続け、
+5分ごと（時計の時刻にそろえた窓：10:00:00〜10:05:00 など）に AI 担当が使う特徴量を計算して保存する。
+ノイズ除去：大きさの上限・周波数の範囲・閾値の自動調整（実験2で採用）。除いた振動も印をつけて events.csv に残す
+
+コマンド：
+  python3 collect.py check                       センサと環境の点検
+  python3 collect.py start --name kanato --mac "MacBook Air M2 13インチ"
+                                                 計測を始める（裏で動き続ける。SSH を切っても止まらない）
+                                                 最初に「静止5秒」と「普段どおりのタイピング30秒」でノイズ除去の基準を決める
+                                                 --sensor adxl355：ADXL355 を使う　--bandpass 40 220：検出に使う周波数を絞る
+  python3 collect.py status                      動作状況と直近の5分の結果を表示
+  python3 collect.py stop                        計測を止める（途中の窓も保存してから終わる）
+  python3 collect.py export [--name kanato] [--date 2026-11-25] [--no-raw]
+                                                 AI 担当に渡すために zip にまとめる
+
+保存先：data/<名前>/<日付>/ に windows.csv（5分ごとの特徴量）、events.csv（打鍵ごと）、
+        raw/（生データ）、meta.json（設定など）、log.txt（動作の記録）
+必要なファイル：adxl345.py（同じフォルダに置く）
+"""
+import argparse, csv, gc, json, math, os, shutil, signal, subprocess, sys, threading, time, zipfile
+from collections import deque
+from datetime import datetime, timedelta
+import numpy as np
+
+VERSION = "0.3"
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE = os.path.join(HERE, ".collect_state.json")
+DATA = os.path.join(HERE, "data")
+
+# ---------------- 計測と特徴量の設定（AI 担当と決めた方法） ----------------
+CFG = {
+    "rate_hz": 800,             # センサの出力レート
+    "range_g": 4,               # 測定レンジ
+    "window_sec": int(os.environ.get("COLLECT_WINDOW_SEC", 300)),  # 窓の長さ（5分、時計の時刻にそろえる）
+    "k": 5.0,                   # 閾値 = 静止時の包絡線の平均 + k × 標準偏差
+    "refractory_sec": 0.08,     # 検出後この時間は次の打鍵と見なさない
+    "segment_gap_sec": 0.7,     # 打鍵間隔がこれ未満なら「続いた区間」としてつなぐ
+    "peak_pre_sec": 0.03,       # ピークを探す範囲：打鍵の 30ms 前から
+    "peak_post_sec": 0.13,      #                   130ms 後まで（合計約160ms）
+    "spec_min_hz": 5.0,         # 周波数の重心は 5Hz 以上で計算
+    "lowband_hz": [5.0, 60.0],  # 低域の割合の範囲
+    "min_intervals_cv": 20,     # 速さの変動係数を出す最小の間隔の数
+    "min_events_top10": 100,    # 強さの上位10%を出す最小の打鍵数
+    "weak_ratio": 1.5,          # 閾値の 1.5 倍未満のピークを「弱いイベント」とする
+    "calib_sec": 5.0,           # 開始時のキャリブレーション（静止）の時間
+    "hp_sec": 0.1,              # 重力などを除くための移動平均の幅
+    "calib_typing_sec": 30.0,   # 開始時のキャリブレーション（普段どおりのタイピング）の時間
+    # ノイズ除去（実験2で採用した対策）
+    "amp_limit_mult": 1.5,      # 大きさの上限 = 基準の打鍵の上位1%の値 × 1.5（これを超える大きすぎる振動を除く）
+    "freq_range_margin": 0.15,  # 周波数の範囲 = 基準の打鍵の周波数の重心の 2.5〜97.5% の範囲を15%広げる（外れた振動を除く）
+    "loud_floor_pct": 30,       # 閾値の自動調整：直前1秒の包絡線の何%点を「周りの揺れの大きさ」とするか
+    "loud_gate": 1.5,           # 閾値の自動調整：周りの揺れが静止時の何倍を超えたら、閾値をその分上げるか
+    "min_ref_events": 30,       # 基準を決めるのに必要な打鍵の数
+    "env_sec": 0.01,            # 包絡線（最大値）の幅
+    "bandpass_hz": None,        # 検出に使う周波数を絞る場合 [下限, 上限]（例：[40, 220]）。None = 絞らない（標準）
+}
+
+WIN_COLS = ["window_start", "window_end", "coverage", "samples", "expected_samples", "received_ratio", "fifo_overflow",
+            "n_detected", "n_removed_amplitude", "n_removed_frequency", "n_removed_loud", "n_events", "n_segment_events", "n_isolated", "n_segments", "active_time_s", "n_intervals",
+            "speed", "speed_interval", "speed_cv", "strength_median_g", "strength_cv", "strength_top10_g",
+            "interrupt_rate_per_min", "activity_ratio", "centroid_median_hz", "lowband_ratio_median",
+            "n_weak", "quiet_noise_mg", "threshold_mg", "tilt_change_deg"]
+EV_COLS = ["time", "window_start", "peak_g", "centroid_hz", "lowband_ratio", "segment_id", "kept", "removed_by"]
+
+
+# ======================================================================
+# 共通の計算
+# ======================================================================
+def moving_mean(x, w):
+    w = max(1, int(w))
+    pad = np.pad(x, (w // 2, w - 1 - w // 2), mode="edge")
+    c = np.cumsum(np.insert(pad, 0, 0.0))
+    return (c[w:] - c[:-w]) / w
+
+
+def moving_max(x, w):
+    w = max(1, int(w))
+    pad = np.pad(x, (w // 2, w - 1 - w // 2), mode="edge")
+    return np.lib.stride_tricks.sliding_window_view(pad, w).max(axis=1)
+
+
+def preprocess(xyz_g, fs):
+    """重力などのゆっくりした成分を除き、3軸合成の振動の大きさ [g] と包絡線を返す
+    CFG["bandpass_hz"] が設定されていれば、その周波数帯だけを残してから計算する（標準は使わない）"""
+    hp = xyz_g - np.column_stack([moving_mean(xyz_g[:, i], CFG["hp_sec"] * fs) for i in range(3)])
+    band = CFG.get("bandpass_hz")
+    if band and len(hp) > 16:
+        spec = np.fft.rfft(hp, axis=0)
+        fr = np.fft.rfftfreq(len(hp), 1 / fs)
+        spec[(fr < band[0]) | (fr > band[1])] = 0
+        hp = np.fft.irfft(spec, len(hp), axis=0)
+    mag = np.sqrt((hp ** 2).sum(axis=1))
+    return hp, mag, moving_max(mag, CFG["env_sec"] * fs)
+
+
+def detect(t, env, th):
+    above = env > th
+    starts = np.flatnonzero(above[1:] & ~above[:-1]) + 1
+    out, last = [], -1e18
+    for i in starts:
+        if t[i] - last >= CFG["refractory_sec"]:
+            out.append(int(i)); last = t[i]
+    return out
+
+
+def event_features(hp, mag, fs, onsets):
+    """打鍵ごとのピーク・周波数の重心・低域の割合"""
+    pre, post = int(CFG["peak_pre_sec"] * fs), int(CFG["peak_post_sec"] * fs)
+    n = pre + post
+    win = np.hanning(n)[:, None]
+    f = np.fft.rfftfreq(n, 1 / fs)
+    m_all = f >= CFG["spec_min_hz"]
+    m_low = (f >= CFG["lowband_hz"][0]) & (f < CFG["lowband_hz"][1])
+    res = []
+    for k, i in enumerate(onsets):
+        a = max(0, i - pre)
+        b = min(len(mag), i + post)
+        if k + 1 < len(onsets):                     # 次の打鍵が近いときは、その手前で区切る
+            b = min(b, max(i + 1, onsets[k + 1] - pre))
+        peak = float(mag[a:b].max())
+        seg = hp[max(0, i - pre): max(0, i - pre) + n]
+        if len(seg) == n:
+            p = (np.abs(np.fft.rfft(seg * win, axis=0)) ** 2).sum(axis=1)
+            tot = p[m_all].sum()
+            cen = float((f[m_all] * p[m_all]).sum() / tot) if tot > 0 else float("nan")
+            low = float(p[m_low].sum() / tot) if tot > 0 else float("nan")
+        else:
+            cen = low = float("nan")
+        res.append((peak, cen, low))
+    return res
+
+
+def segment(times):
+    """打鍵間隔が segment_gap_sec 未満でつながる区間に分ける。区間ID（1打鍵だけの区間は -1）を返す"""
+    ids = np.full(len(times), -1, int)
+    if len(times) == 0:
+        return ids, []
+    groups, cur = [], [0]
+    for j in range(1, len(times)):
+        if times[j] - times[j - 1] < CFG["segment_gap_sec"]:
+            cur.append(j)
+        else:
+            groups.append(cur); cur = [j]
+    groups.append(cur)
+    segs = [g for g in groups if len(g) >= 2]
+    for sid, g in enumerate(segs):
+        ids[g] = sid
+    return ids, segs
+
+
+def window_features(times, feats, window_sec):
+    """5分の窓の特徴量（AI 担当の定義どおり）"""
+    times = np.asarray(times, float)
+    peaks = np.array([x[0] for x in feats], float)
+    cens = np.array([x[1] for x in feats], float)
+    lows = np.array([x[2] for x in feats], float)
+    ids, segs = segment(times)
+    seg_events = int(sum(len(g) for g in segs))
+    active = float(sum(times[g[-1]] - times[g[0]] for g in segs))
+    intervals = np.concatenate([np.diff(times[g]) for g in segs]) if segs else np.array([])
+    r = {
+        "n_events": len(times),
+        "n_segment_events": seg_events,
+        "n_isolated": int((ids < 0).sum()),
+        "n_segments": len(segs),
+        "active_time_s": round(active, 3),
+        "n_intervals": int(len(intervals)),
+        # 速さ：打鍵回数 ÷ 続いた区間の合計時間（区間に含まれる打鍵だけを数える）
+        "speed": round(seg_events / active, 4) if active > 0 else "",
+        # 参考：区間内の打鍵間隔の平均の逆数（区間が短いときの偏りが小さい）
+        "speed_interval": round(len(intervals) / intervals.sum(), 4) if len(intervals) and intervals.sum() > 0 else "",
+        "speed_cv": round(float(intervals.std() / intervals.mean()), 4) if len(intervals) >= CFG["min_intervals_cv"] else "",
+        "strength_median_g": round(float(np.median(peaks)), 5) if len(peaks) else "",
+        "strength_cv": round(float(peaks.std() / peaks.mean()), 4) if len(peaks) >= 2 else "",
+        "strength_top10_g": "",
+        "interrupt_rate_per_min": round(len(segs) / (active / 60), 4) if active > 0 else "",
+        "activity_ratio": round(active / window_sec, 5),
+        "centroid_median_hz": round(float(np.nanmedian(cens)), 2) if np.isfinite(cens).any() else "",
+        "lowband_ratio_median": round(float(np.nanmedian(lows)), 4) if np.isfinite(lows).any() else "",
+    }
+    if len(peaks) >= CFG["min_events_top10"]:
+        top = np.sort(peaks)[::-1][: len(peaks) // 10]
+        r["strength_top10_g"] = round(float(top.mean()), 5)
+    return r, ids
+
+
+# ======================================================================
+# センサの準備（ADXL345 / ADXL355 を切り替えられるようにする）
+# ======================================================================
+SENSORS = {"adxl345": {"rate_hz": 800, "range_g": 4}, "adxl355": {"rate_hz": 1000, "range_g": 2}}
+
+
+def open_sensor(sensor):
+    """センサを開き、(センサ, 正しく通信できたか, レート, レンジ, 1LSBあたりのg) を返す"""
+    rate, rng = SENSORS[sensor]["rate_hz"], SENSORS[sensor]["range_g"]
+    if sensor == "adxl355":
+        from adxl355 import ADXL355, RANGE_CODE
+        s = ADXL355()
+        return s, s.device_ok(), rate, rng, RANGE_CODE[rng][1]
+    from adxl345 import ADXL345, SCALE_G_PER_LSB
+    s = ADXL345()
+    return s, s.device_id() == 0xE5, rate, rng, SCALE_G_PER_LSB
+
+
+# ======================================================================
+# センサの読み取り（別プロセス）
+#   読み取りだけを独立したプロセスで行い、5分ごとの集計などの重い処理で読み取りが止まらないようにする
+# ======================================================================
+def reader_process(sensor, q, stop_ev, wall0, mono0):
+    """別プロセスで動く読み取り役。約50msごとに、読んだサンプルと読み取り時刻をまとめて本体に送る"""
+    gc.disable()                                   # このプロセスではメモリの片づけによる停止を起こさない
+    def now():
+        return wall0 + (time.monotonic() - mono0)  # 本体と同じ時計（monotonic はプロセス間で共通）
+    try:
+        s, ok, rate, rng, _ = open_sensor(sensor)
+        if not ok:
+            q.put(("err", "センサが見つかりません")); return
+        s.setup(rate_hz=rate, range_g=rng, use_fifo=True)
+        s.read_fifo()
+    except Exception as e:
+        q.put(("err", f"センサを開けません：{e}")); return
+    total, buf, reads, ovs, last = 0, [], [], [], time.monotonic()
+    while not stop_ev.is_set():
+        try:
+            smp, ov = s.read_fifo()
+        except Exception as e:                     # 一時的な通信エラーは本体に知らせて再接続する
+            q.put(("err", f"センサの読み取りエラー：{e}（再接続します）"))
+            time.sleep(1)
+            try:
+                s, ok, rate, rng, _ = open_sensor(sensor)
+                s.setup(rate_hz=rate, range_g=rng, use_fifo=True)
+            except Exception as e2:
+                q.put(("err", f"再接続に失敗：{e2}"))
+            continue
+        t = now()
+        if smp:
+            buf.extend(smp); total += len(smp); reads.append((total - 1, t))
+        if ov:
+            ovs.append(t)
+        if buf and time.monotonic() - last >= 0.05:
+            q.put(("data", np.asarray(buf, dtype=np.int32), reads, ovs))
+            buf, reads, ovs, last = [], [], [], time.monotonic()
+        time.sleep(0.002)
+    if buf:
+        q.put(("data", np.asarray(buf, dtype=np.int32), reads, ovs))
+    try:
+        s.close()
+    except Exception:
+        pass
+    q.put(("end",))
+
+
+class Reader:
+    """本体側の窓口。別プロセスから届いたデータを溜め、時刻を指定して取り出せるようにする"""
+    def __init__(self, log, sensor):
+        import multiprocessing as mp
+        self.mp = mp.get_context("spawn")
+        self.log, self.sensor = log, sensor
+        self.rate, self.range = SENSORS[sensor]["rate_hz"], SENSORS[sensor]["range_g"]
+        self.SCALE = None
+        self.lock = threading.Lock()
+        self.chunks = deque()               # (先頭のサンプル番号, int32 配列 N×3)
+        self.reads = deque()                # (その時点までのサンプル数, 時刻[epoch])
+        self.total = 0
+        self.overflow = deque()             # FIFO 溢れが起きた時刻
+        self.errors = 0
+        self.running = True
+
+    def start(self):
+        if self.sensor == "adxl355":
+            from adxl355 import RANGE_CODE
+            self.SCALE = RANGE_CODE[self.range][1]
+        else:
+            from adxl345 import SCALE_G_PER_LSB
+            self.SCALE = SCALE_G_PER_LSB
+        self.mono0, self.wall0 = time.monotonic(), time.time()
+        self.q = self.mp.Queue()
+        self.stop_ev = self.mp.Event()
+        self.proc = self.mp.Process(target=reader_process, args=(self.sensor, self.q, self.stop_ev, self.wall0, self.mono0), daemon=True)
+        self.proc.start()
+        self.th = threading.Thread(target=self._drain, daemon=True)
+        self.th.start()
+
+    def now(self):
+        return self.wall0 + (time.monotonic() - self.mono0)
+
+    def _drain(self):
+        import queue as _q
+        while self.running or self.proc.is_alive():
+            try:
+                msg = self.q.get(timeout=0.5)
+            except _q.Empty:
+                if not self.proc.is_alive():
+                    break
+                continue
+            if msg[0] == "data":
+                _, arr, reads, ovs = msg
+                with self.lock:
+                    self.chunks.append((self.total, arr))
+                    base = self.total
+                    self.total += len(arr)
+                    # 読み取り側のサンプル番号は通し番号なので、そのまま使える
+                    self.reads.extend(reads)
+                    self.overflow.extend(ovs)
+            elif msg[0] == "err":
+                self.errors += 1
+                self.log(msg[1])
+            elif msg[0] == "end":
+                break
+
+    def get(self, t_from, t_to):
+        """時刻 t_from〜t_to のサンプルを (時刻の配列, 生の値の配列, 推定レート, 溢れ回数) で返す"""
+        with self.lock:
+            reads = [r for r in self.reads if r[1] >= t_from - 30]
+            chunks = list(self.chunks)
+            ovs = [o for o in self.overflow if t_from <= o < t_to]
+        if len(reads) < 10:
+            return np.array([]), np.zeros((0, 3)), float(self.rate), len(ovs)
+        r = np.array(reads, float)
+        slope, icpt = np.polyfit(r[:, 0], r[:, 1] - r[0, 1], 1)    # サンプル番号 → 時刻（時計のずれを補正）
+        base = r[0, 1]
+        i_from = int(math.floor((t_from - base - icpt) / slope))
+        i_to = int(math.ceil((t_to - base - icpt) / slope))
+        parts = []
+        for st, arr in chunks:
+            en = st + len(arr)
+            if en <= i_from or st >= i_to:
+                continue
+            a, b = max(i_from, st), min(i_to, en)
+            parts.append((a, arr[a - st: b - st]))
+        if not parts:
+            return np.array([]), np.zeros((0, 3)), 1 / slope, len(ovs)
+        idx0 = parts[0][0]
+        raw = np.concatenate([p[1] for p in parts])
+        t = base + icpt + slope * np.arange(idx0, idx0 + len(raw))
+        return t, raw, 1 / slope, len(ovs)
+
+    def trim(self, t_keep):
+        """t_keep より前のデータを捨てる（メモリの節約）"""
+        with self.lock:
+            while self.reads and self.reads[0][1] < t_keep - 60:
+                self.reads.popleft()
+            while self.overflow and self.overflow[0] < t_keep - 60:
+                self.overflow.popleft()
+            if not self.reads:
+                return
+            keep_idx = self.reads[0][0] - 2000
+            while self.chunks and self.chunks[0][0] + len(self.chunks[0][1]) < keep_idx:
+                self.chunks.popleft()
+
+    def stop(self):
+        self.running = False
+        self.stop_ev.set()
+        self.proc.join(timeout=5)
+        self.th.join(timeout=3)
+        if self.proc.is_alive():
+            self.proc.terminate()
+
+
+# ======================================================================
+# 補助
+# ======================================================================
+def load_state():
+    if not os.path.exists(STATE):
+        return None
+    with open(STATE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, TypeError):
+        return False
+
+
+def ntp_synced():
+    try:
+        out = subprocess.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], capture_output=True, text=True, timeout=5)
+        return out.stdout.strip() == "yes"
+    except Exception:
+        return None
+
+
+def record(sec, sensor="adxl345"):
+    """指定秒数だけ記録し、(時刻, g の配列, 実際の計測回数, FIFO溢れ) を返す"""
+    acc, ok, rate, rng, scale = open_sensor(sensor)
+    if not ok:
+        raise SystemExit("センサが見つかりません（配線と、adxl345 は i2cdetect -y 1、adxl355 は adxl355_check.py で確認）")
+    acc.setup(rate_hz=rate, range_g=rng, use_fifo=True)
+    acc.read_fifo()
+    samples, reads, ov = [], [], 0
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < sec:
+        s, o = acc.read_fifo(); ov += o
+        if s:
+            samples.extend(s); reads.append((len(samples) - 1, time.monotonic() - t0))
+        time.sleep(0.002)
+    acc.close()
+    xyz = np.array(samples, float) * scale
+    r = np.array(reads)
+    slope, icpt = np.polyfit(r[:, 0], r[:, 1], 1)
+    return icpt + slope * np.arange(len(xyz)), xyz, 1 / slope, ov
+
+
+def quiet_stats(t, xyz, fs, ov):
+    """静止状態から、閾値・ノイズ・重力の向き・閾値の自動調整の基準を求める"""
+    hp, mag, env = preprocess(xyz, fs)
+    m = np.arange(len(mag)) > int(0.3 * fs)
+    g = xyz[m].mean(axis=0)
+    return {"threshold_g": float(env[m].mean() + CFG["k"] * env[m].std()),
+            "noise_mg": float(np.sqrt((mag[m] ** 2).mean()) * 1000),
+            "floor_ref_g": float(np.percentile(env[m], CFG["loud_floor_pct"])),
+            "gravity": [float(v) for v in g], "gravity_g": float(np.linalg.norm(g)),
+            "effective_rate_hz": float(fs), "fifo_overflow": int(ov)}
+
+
+def quiet_measure(sec, sensor="adxl345"):
+    return quiet_stats(*record(sec, sensor))
+
+
+def typing_reference(t, xyz, fs, th):
+    """普段どおりのタイピングから、大きさの上限と周波数の重心の範囲の基準を求める"""
+    hp, mag, env = preprocess(xyz, fs)
+    onsets = detect(t, env, th)
+    feats = event_features(hp, mag, fs, onsets)
+    peaks = np.array([f[0] for f in feats])
+    cens = np.array([f[1] for f in feats if np.isfinite(f[1])])
+    ref = {"ref_events": len(onsets)}
+    if len(onsets) >= CFG["min_ref_events"] and len(cens) >= CFG["min_ref_events"]:
+        ref["amp_max_g"] = float(np.percentile(peaks, 99) * CFG["amp_limit_mult"])
+        ref["centroid_lo_hz"] = float(np.percentile(cens, 2.5) * (1 - CFG["freq_range_margin"]))
+        ref["centroid_hi_hz"] = float(np.percentile(cens, 97.5) * (1 + CFG["freq_range_margin"]))
+        ref["peak_median_g"] = float(np.median(peaks))
+    else:                                           # 打鍵が少なすぎるときは、大きさの上限と周波数の範囲による除去は使わない
+        ref["amp_max_g"] = None; ref["centroid_lo_hz"] = None; ref["centroid_hi_hz"] = None
+    return ref
+
+
+def noise_flags(t, env, onsets, feats, fs, calib):
+    """各振動について、ノイズ除去に引っかかったかを返す
+    amplitude = 大きさの上限を超えた、frequency = 周波数の重心が範囲外、loud = 周りがうるさく閾値を上げた結果、閾値に届かない
+    （空の文字列 = 打鍵として残す）"""
+    th, floor_ref = calib["threshold_g"], calib.get("floor_ref_g")
+    amp_max, c_lo, c_hi = calib.get("amp_max_g"), calib.get("centroid_lo_hz"), calib.get("centroid_hi_hz")
+    out = []
+    for i, (pk, cen, _) in zip(onsets, feats):
+        rej = []
+        if amp_max is not None and pk > amp_max:
+            rej.append("amplitude")
+        if c_lo is not None and np.isfinite(cen) and not (c_lo <= cen <= c_hi):
+            rej.append("frequency")
+        if floor_ref:
+            lo = max(0, i - int(fs))
+            if i - lo > 10:
+                ratio = float(np.percentile(env[lo:i], CFG["loud_floor_pct"])) / floor_ref
+                if ratio > CFG["loud_gate"] and pk < th * ratio:
+                    rej.append("loud")
+        out.append(";".join(rej))
+    return out
+
+
+def ensure_header(path, cols):
+    """既存の CSV の列が今の版と違うとき（古い版で作ったファイル）、名前を変えて残し、新しいファイルにする"""
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            head = fh.readline().strip().split(",")
+        if head != cols:
+            base, ext = os.path.splitext(path)
+            os.rename(path, f"{base}_old_{datetime.now().strftime('%H%M%S')}{ext}")
+    return not os.path.exists(path)
+
+
+# ======================================================================
+# コマンド：check
+# ======================================================================
+def cmd_check(a):
+    print("=== 点検 ===")
+    st = load_state()
+    if st and alive(st.get("pid")):
+        print(f"※ 計測中です（{st['name']}）。check は計測を止めてから行ってください"); return
+    sync = ntp_synced()
+    print("時刻の同期：", {True: "OK（ネットで合わせ済み）", False: "⚠ 未同期（窓の時刻がずれる可能性。ネットにつないでください）", None: "確認できず"}[sync])
+    du = shutil.disk_usage(HERE)
+    print(f"空き容量　：{du.free / 1e9:.1f} GB（1日8時間で約0.1GB使います）")
+    print(f"\nセンサを貼ったまま、{a.sec:g}秒間 MacBook とセンサに触れないでください…")
+    time.sleep(2)
+    q = quiet_measure(a.sec, a.sensor)
+    print(f"重力　　　：{q['gravity_g']:.2f} g" + ("　OK" if 0.9 < q["gravity_g"] < 1.1 else "　⚠ 1g から大きくずれています"))
+    usual = "約1〜4mg" if a.sensor == "adxl355" else "約30mg"
+    limit = 8 if a.sensor == "adxl355" else 45
+    print(f"静止時ノイズ：{q['noise_mg']:.1f} mg" + (f"　OK（普段は{usual}）" if q["noise_mg"] < limit else f"　⚠ 大きめ（普段は{usual}）。机の揺れ・音楽などがないか確認"))
+    print(f"打鍵の閾値：{q['threshold_g'] * 1000:.0f} mg")
+    print(f"実効レート：{q['effective_rate_hz']:.0f} Hz" + ("　※FIFO溢れあり" if q["fifo_overflow"] else ""))
+
+
+# ======================================================================
+# コマンド：start（キャリブレーションをして、裏の計測を起動する）
+# ======================================================================
+def cmd_start(a):
+    st = load_state()
+    if st and alive(st.get("pid")):
+        print(f"すでに計測中です（{st['name']}、{st['started']} から）。止めるには python3 collect.py stop"); return
+    if ntp_synced() is False:
+        print("⚠ ラズパイの時刻がネットで合わせられていません。窓の時刻がずれる可能性があります")
+    CFG["bandpass_hz"] = list(a.bandpass) if a.bandpass else None
+    print(f"=== 計測の開始（{a.name}、センサ：{a.sensor}"
+          + (f"、検出に使う周波数 {a.bandpass[0]:g}〜{a.bandpass[1]:g}Hz" if a.bandpass else "") + "） ===")
+    print(f"キャリブレーション：{CFG['calib_sec']:g}秒間、MacBook とセンサに触れないでください")
+    for s in (3, 2, 1):
+        print(f"  {s}…", flush=True); time.sleep(1)
+    q = quiet_measure(CFG["calib_sec"], a.sensor)
+    print(f"  静止時ノイズ {q['noise_mg']:.1f} mg　閾値 {q['threshold_g'] * 1000:.0f} mg　重力 {q['gravity_g']:.2f} g")
+    print(f"\n続けて、ノイズ除去の基準を決めます。合図のあと{CFG['calib_typing_sec']:g}秒間、普段どおりに文章を打ってください")
+    print("  ※ このターミナルではなく、Mac のメモやテキストエディットなど別のアプリに打ってください")
+    for s in (3, 2, 1):
+        print(f"  {s}…", flush=True); time.sleep(1)
+    print("  ▶ 打ってください", flush=True)
+    tt, xx, ff, oo = record(CFG["calib_typing_sec"], a.sensor)
+    print("  ■ 終了。手を止めてください")
+    try:                                            # 間違ってこのターミナルに打った文字を捨てる（コマンドとして実行されないように）
+        import termios
+        termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except Exception:
+        pass
+    ref = typing_reference(tt, xx, ff, q["threshold_g"])
+    q.update(ref)
+    if ref["amp_max_g"] is None:
+        print(f"  ⚠ 打鍵が {ref['ref_events']} 回しか検出できなかったため、大きさの上限と周波数の範囲による除去は使わずに計測します（閾値の自動調整は使います）")
+    else:
+        print(f"  打鍵 {ref['ref_events']} 回から基準を決定：大きさの上限 {ref['amp_max_g'] * 1000:.0f} mg、"
+              f"周波数の重心 {ref['centroid_lo_hz']:.0f}〜{ref['centroid_hi_hz']:.0f} Hz")
+    if q["noise_mg"] > (8 if a.sensor == "adxl355" else 45):
+        print("  ⚠ ノイズが大きめです。触れていた・机が揺れていた場合は、stop してやり直してください")
+    state = {"name": a.name, "mac": a.mac, "note": a.note, "sensor": a.sensor, "started": datetime.now().astimezone().isoformat(timespec="seconds"),
+             "calibration": q, "config": CFG, "version": VERSION}
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    logdir = os.path.join(DATA, a.name)
+    os.makedirs(logdir, exist_ok=True)
+    out = open(os.path.join(logdir, "process_output.txt"), "a")
+    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "run"], cwd=HERE, stdin=subprocess.DEVNULL,
+                         stdout=out, stderr=out, start_new_session=True)
+    state["pid"] = p.pid
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    time.sleep(3)
+    if p.poll() is not None:
+        print(f"⚠ 計測の起動に失敗しました。{os.path.join(logdir, 'process_output.txt')} を確認してください"); return
+    print("\n計測を始めました。このまま普段どおり作業してください（SSH を切っても計測は続きます）")
+    print("  動作確認：python3 collect.py status　　終了：python3 collect.py stop")
+
+
+# ======================================================================
+# 裏で動く計測本体（start から起動される）
+# ======================================================================
+def cmd_run(a):
+    st = load_state()
+    name, calib = st["name"], st["calibration"]
+    th = calib["threshold_g"]
+    g_ref = np.array(calib["gravity"]); g_ref /= np.linalg.norm(g_ref)
+    W = CFG["window_sec"]
+    stop_flag = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop_flag.set())
+    signal.signal(signal.SIGINT, lambda *_: stop_flag.set())
+    sys.setswitchinterval(0.001)            # センサを読むスレッドがこまめに動けるようにする
+    gc.disable()                            # メモリの片づけによる読み取りの途切れを防ぐ（窓ごとに手動で片づける）
+
+    day_dir = {"path": None}
+    logf = {"f": None}
+
+    def dirs(ts):
+        d = os.path.join(DATA, name, datetime.fromtimestamp(ts).strftime("%Y-%m-%d"))
+        if d != day_dir["path"]:
+            os.makedirs(os.path.join(d, "raw"), exist_ok=True)
+            day_dir["path"] = d
+            if logf["f"]:
+                logf["f"].close()
+            logf["f"] = open(os.path.join(d, "log.txt"), "a", encoding="utf-8")
+            mp = os.path.join(d, "meta.json")
+            meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {"name": name, "sessions": []}
+            meta.update({"mac": st.get("mac", ""), "config": CFG, "version": VERSION,
+                         "sensor": {"adxl345": "ADXL345 (GROVE, I2C 400kHz)", "adxl355": "ADXL355 (EVAL-ADXL355-PMDZ, SPI)"}[st.get("sensor", "adxl345")],
+                         "position": "MacBook のキーボード奥、ヒンジ側の中央（位置B）",
+                         "noise_removal": "大きさの上限（amplitude）・周波数の範囲（frequency）・閾値の自動調整（loud：周りの揺れが静止時の1.5倍以上のとき閾値を上げる）。除いた振動も events.csv に kept=0 として残し、removed_by に理由を書く"})
+            if not any(s.get("started") == st["started"] for s in meta["sessions"]):
+                meta["sessions"].append({"started": st["started"], "calibration": calib, "note": st.get("note", "")})
+            json.dump(meta, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        return d
+
+    def log(msg):
+        line = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} {msg}"
+        print(line, flush=True)
+        if logf["f"]:
+            logf["f"].write(line + "\n"); logf["f"].flush()
+
+    sensor = st.get("sensor", "adxl345")
+    CFG["rate_hz"], CFG["range_g"] = SENSORS[sensor]["rate_hz"], SENSORS[sensor]["range_g"]
+    CFG["bandpass_hz"] = st.get("config", {}).get("bandpass_hz")      # 開始時と同じ前処理にする
+    reader = Reader(log, sensor)
+    reader.start()
+    dirs(reader.now())
+    log(f"計測開始（{name}、センサ {sensor}、閾値 {th * 1000:.0f} mg、静止時ノイズ {calib['noise_mg']:.1f} mg、読み取りは別プロセス）")
+    t_start = reader.now()
+    ws = math.floor(t_start / W) * W                    # 今の窓の開始（時計の時刻にそろえる）
+
+    def process(ws, we, final=False):
+        t_need = min(we + 1.0, reader.now()) if final else we + 1.0
+        t, raw, fs, n_ov = reader.get(ws - 1.0, t_need)
+        d = dirs(ws)
+        x0 = datetime.fromtimestamp(ws)
+        row = {"window_start": x0.astimezone().isoformat(timespec="seconds"),
+               "window_end": datetime.fromtimestamp(we).astimezone().isoformat(timespec="seconds"),
+               "fifo_overflow": n_ov, "threshold_mg": round(th * 1000, 1)}
+        inw = (t >= ws) & (t < we) if len(t) else np.array([], bool)
+        n_in = int(inw.sum())
+        covered = (min(we, t[-1]) - max(ws, t[0])) if n_in else 0.0
+        row.update({"coverage": round(max(0.0, covered) / W, 4), "samples": n_in,
+                    "expected_samples": int(round(calib["effective_rate_hz"] * max(0.0, covered))),
+                    "received_ratio": round(n_in / (calib["effective_rate_hz"] * covered), 4) if covered > 0 else ""})
+        if n_in < 100:
+            for c in WIN_COLS:
+                row.setdefault(c, "")
+            row.update({"n_events": 0, "coverage": row["coverage"]})
+            write_window(d, row)
+            return row
+        xyz = raw.astype(float) * reader.SCALE
+        hp, mag, env = preprocess(xyz, fs)
+        onsets_all = detect(t, env, th)
+        det = [i for i in onsets_all if ws <= t[i] < we]          # 閾値で検出したすべての振動
+        det_feats = event_features(hp, mag, fs, det)
+        flags = noise_flags(t, env, det, det_feats, fs, calib)    # ノイズ除去の対策に引っかかったか
+        keep = [k for k, fl in enumerate(flags) if not fl]
+        onsets = [det[k] for k in keep]
+        feats = [det_feats[k] for k in keep]
+        times = t[onsets] if onsets else np.array([])
+        wf, ids_keep = window_features(times, feats, covered if covered > 0 else W)
+        row.update(wf)
+        row["n_detected"] = len(det)
+        for fk in ("amplitude", "frequency", "loud"):
+            row[f"n_removed_{fk}"] = sum(1 for fl in flags if fk in fl.split(";"))
+        row["n_weak"] = int(sum(1 for f in feats if f[0] < CFG["weak_ratio"] * th))
+        ids = np.full(len(det), -1, int)
+        for k, sid in zip(keep, ids_keep):
+            ids[k] = sid
+        # 打っていない時間の静止時ノイズ（打鍵の前後0.3秒を除く）
+        quiet = inw.copy()
+        for i in onsets_all:
+            quiet &= ~((t >= t[i] - 0.3) & (t <= t[i] + 0.3))
+        row["quiet_noise_mg"] = round(float(np.sqrt((mag[quiet] ** 2).mean()) * 1000), 2) if quiet.sum() > fs else ""
+        # 傾きの変化（キャリブレーション時の重力の向きとの最大の角度）
+        gl = np.column_stack([moving_mean(xyz[:, i], 0.5 * fs) for i in range(3)])[inw][:: max(1, int(fs // 10))]
+        cosv = (gl @ g_ref) / np.maximum(np.linalg.norm(gl, axis=1), 1e-9)
+        row["tilt_change_deg"] = round(float(np.degrees(np.arccos(np.clip(cosv, -1, 1))).max()), 2) if len(gl) else ""
+        write_window(d, row)
+        # 打鍵ごとのデータ
+        ep = os.path.join(d, "events.csv")
+        new = ensure_header(ep, EV_COLS)
+        with open(ep, "a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(EV_COLS)
+            for (pk, cen, low), i_on, sid, fl in zip(det_feats, det, ids, flags):
+                w.writerow([datetime.fromtimestamp(t[i_on]).astimezone().isoformat(timespec="milliseconds"), row["window_start"],
+                            f"{pk:.5f}", "" if np.isnan(cen) else f"{cen:.2f}", "" if np.isnan(low) else f"{low:.4f}",
+                            int(sid) if sid >= 0 else "", 0 if fl else 1, fl])
+        # 生データ（5分ごとに圧縮して保存）
+        np.savez_compressed(os.path.join(d, "raw", x0.strftime("%H%M%S") + ".npz"),
+                            t0=t[inw][0], t_rel=(t[inw] - t[inw][0]).astype(np.float32), xyz=raw[inw],
+                            scale_g_per_lsb=reader.SCALE, rate_hz=fs)
+        return row
+
+    def write_window(d, row):
+        p = os.path.join(d, "windows.csv")
+        new = ensure_header(p, WIN_COLS)
+        with open(p, "a", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=WIN_COLS, extrasaction="ignore")
+            if new:
+                w.writeheader()
+            w.writerow({c: row.get(c, "") for c in WIN_COLS})
+
+    last_summary = ""
+    try:
+        while not stop_flag.is_set():
+            time.sleep(0.5)
+            we = ws + W
+            if reader.now() >= we + 1.0:
+                try:
+                    row = process(ws, we)
+                    last_summary = (f"{row['window_start'][11:19]}〜 打鍵 {row.get('n_events', 0)} 回　速さ {row.get('speed', '')}　"
+                                    f"強さ {row.get('strength_median_g', '')} g　受信率 {row.get('received_ratio', '')}")
+                    log("窓を保存：" + last_summary)
+                    if row.get("fifo_overflow"):
+                        log(f"⚠ FIFO溢れ {row['fifo_overflow']} 回")
+                    if row.get("tilt_change_deg") not in ("", None) and row["tilt_change_deg"] > 5:
+                        log(f"⚠ 重力の向きが {row['tilt_change_deg']} 度変化（センサのずれ・本体の移動の可能性）")
+                except Exception as e:
+                    log(f"⚠ 窓の処理でエラー：{type(e).__name__}: {e}")
+                reader.trim(we)
+                gc.collect()
+                ws = we
+    finally:
+        try:
+            row = process(ws, ws + W, final=True)
+            log("最後の窓（途中まで）を保存：打鍵 " + str(row.get("n_events", 0)) + " 回")
+        except Exception as e:
+            log(f"⚠ 最後の窓の保存でエラー：{e}")
+        reader.stop()
+        log(f"計測終了（読み取りエラー {reader.errors} 回）")
+        st2 = load_state()
+        if st2 and st2.get("pid") == os.getpid():
+            st2["pid"] = None; st2["stopped"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            json.dump(st2, open(STATE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+
+# ======================================================================
+# コマンド：status / stop / export
+# ======================================================================
+def cmd_status(a):
+    st = load_state()
+    if not st:
+        print("まだ一度も計測していません"); return
+    run = alive(st.get("pid"))
+    print(f"状態　　：{'計測中' if run else '停止中'}（{st['name']}、開始 {st['started']}" + ("" if run else f"、終了 {st.get('stopped', '不明')}") + "）")
+    days = sorted(glob_dirs(os.path.join(DATA, st["name"])))
+    if days:
+        d = days[-1]
+        wp = os.path.join(d, "windows.csv")
+        if os.path.exists(wp):
+            rows = list(csv.DictReader(open(wp, encoding="utf-8")))
+            print(f"今日の窓：{len(rows)} 個　（{os.path.basename(d)}）")
+            for r in rows[-3:]:
+                print(f"  {r['window_start'][11:19]}〜　打鍵 {r['n_events'] or 0:>4} 回　速さ {r['speed'] or '-':>7}　強さ {r['strength_median_g'] or '-':>8} g"
+                      f"　受信率 {r['received_ratio'] or '-'}　溢れ {r['fifo_overflow'] or 0}")
+        size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(d) for f in fs)
+        print(f"今日のデータ量：{size / 1e6:.1f} MB")
+        lp = os.path.join(d, "log.txt")
+        if os.path.exists(lp):
+            warns = [l.strip() for l in open(lp, encoding="utf-8") if "⚠" in l]
+            if warns:
+                print("最近の警告：")
+                for w in warns[-3:]:
+                    print("  " + w)
+    if run:
+        now = time.time(); nxt = math.floor(now / CFG["window_sec"]) * CFG["window_sec"] + CFG["window_sec"]
+        print(f"次の窓の保存：{datetime.fromtimestamp(nxt + 1).strftime('%H:%M:%S')} ごろ")
+
+
+def glob_dirs(p):
+    return [os.path.join(p, d) for d in os.listdir(p) if os.path.isdir(os.path.join(p, d)) and d[:4].isdigit()] if os.path.isdir(p) else []
+
+
+def cmd_stop(a):
+    st = load_state()
+    if not st or not alive(st.get("pid")):
+        print("計測は動いていません"); return
+    os.kill(st["pid"], signal.SIGTERM)
+    print("止めています（途中の窓を保存中）…", flush=True)
+    for _ in range(40):
+        if not alive(st["pid"]):
+            print("計測を止めました"); return
+        time.sleep(0.5)
+    print("⚠ 止まりませんでした。もう一度 stop を実行してください")
+
+
+def cmd_export(a):
+    st = load_state()
+    name = a.name or (st and st["name"])
+    if not name:
+        raise SystemExit("--name を指定してください")
+    base = os.path.join(DATA, name)
+    days = sorted(glob_dirs(base))
+    if a.date:
+        days = [d for d in days if os.path.basename(d) == a.date]
+    if not days:
+        raise SystemExit("まとめるデータがありません")
+    suffix = "_noraw" if a.no_raw else ""
+    out = os.path.join(HERE, f"export_{name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}{suffix}.zip")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in days:
+            for dp, _, fs in os.walk(d):
+                if a.no_raw and os.path.basename(dp) == "raw":
+                    continue
+                for f in fs:
+                    full = os.path.join(dp, f)
+                    z.write(full, os.path.relpath(full, DATA))
+    print(f"作成しました：{out}（{os.path.getsize(out) / 1e6:.1f} MB、{len(days)} 日分）")
+    print(f"Mac に持ってくる（Mac のターミナルで）：/usr/bin/scp <ユーザー名>@<ラズパイのIP>:{out} ~/Desktop/")
+
+
+# ======================================================================
+def main():
+    p = argparse.ArgumentParser(description="打鍵データ収集プログラム（試験版）")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="センサと環境の点検"); c.add_argument("--sec", type=float, default=5)
+    c.add_argument("--sensor", choices=list(SENSORS), default="adxl345", help="使うセンサ（adxl345 / adxl355）")
+    s = sub.add_parser("start", help="計測を始める")
+    s.add_argument("--name", required=True, help="名前（例：kanato）")
+    s.add_argument("--mac", default="", help="MacBook の機種（例：MacBook Air M2 13インチ）")
+    s.add_argument("--note", default="", help="メモ")
+    s.add_argument("--sensor", choices=list(SENSORS), default="adxl345", help="使うセンサ（adxl345 / adxl355）")
+    s.add_argument("--bandpass", type=float, nargs=2, metavar=("LO", "HI"), help="検出に使う周波数を絞る（例：--bandpass 40 220）。省略時は絞らない")
+    sub.add_parser("status", help="動作状況")
+    sub.add_parser("stop", help="計測を止める")
+    e = sub.add_parser("export", help="zip にまとめる")
+    e.add_argument("--name"); e.add_argument("--date", help="日付（例：2026-11-25）"); e.add_argument("--no-raw", action="store_true")
+    sub.add_parser("run", help="（start から自動で使われる。直接は使わない）")
+    a = p.parse_args()
+    {"check": cmd_check, "start": cmd_start, "status": cmd_status, "stop": cmd_stop, "export": cmd_export, "run": cmd_run}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

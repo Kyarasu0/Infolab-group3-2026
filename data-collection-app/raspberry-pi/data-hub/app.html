@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作業の記録</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --text: #1d2430; --sub: #5b6472; --line: #d9dee6;
+  --main: #1f5f8b; --main-text: #ffffff; --soft: #e6f0f7; --warn: #b3541e; --warn-soft: #fbeee6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c; --card: #1e232b; --text: #e8ecf1; --sub: #a3adbb; --line: #333b47;
+    --main: #5fa8d9; --main-text: #0d1117; --soft: #1f3243; --warn: #f0a070; --warn-soft: #3a2a20;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; }
+h1 { font-size: 20px; margin: 8px 0 16px; }
+h2 { font-size: 16px; margin: 20px 0 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+.sub { color: var(--sub); font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; cursor: pointer; }
+.chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 8px 14px; font-size: 14px; }
+.chip.on { background: var(--main); color: var(--main-text); border-color: var(--main); }
+.scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.scale button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 10px; padding: 10px 2px; }
+.scale button b { display: block; font-size: 18px; }
+.scale button span { font-size: 11px; color: var(--sub); }
+.scale button.on { background: var(--main); border-color: var(--main); }
+.scale button.on b, .scale button.on span { color: var(--main-text); }
+.primary { width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 17px; font-weight: bold; background: var(--main); color: var(--main-text); margin-top: 8px; }
+.primary:disabled { opacity: .4; }
+.secondary { width: 100%; border: 1px solid var(--main); border-radius: 12px; padding: 13px; font-size: 16px; background: var(--card); color: var(--main); margin-top: 8px; }
+.timer { font-size: 44px; font-weight: bold; text-align: center; letter-spacing: 1px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.banner { background: var(--warn-soft); border: 1px solid var(--warn); color: var(--text); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+.toast { background: var(--soft); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+input[type=number], input[type=text], textarea, select { font: inherit; width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+textarea { min-height: 70px; }
+details summary { cursor: pointer; color: var(--main); margin: 6px 0; }
+.tlx { margin: 10px 0; }
+.tlx label { font-size: 14px; display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; }
+.err { color: var(--warn); font-size: 14px; margin-top: 8px; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>作業の記録</h1>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- 利用者を選ぶ -->
+  <section id="v-user" class="hidden">
+    <div class="card">
+      <h2>あなたは誰ですか？</h2>
+      <div id="users" class="row"></div>
+      <p class="sub">この端末で一度選ぶと、次からは自動で選ばれます。</p>
+    </div>
+  </section>
+
+  <!-- 作業開始 -->
+  <section id="v-start" class="hidden">
+    <div class="card">
+      <div class="sub" id="who"></div>
+      <h2>これからする作業</h2>
+      <div id="tasks" class="row"></div>
+      <h2>予定の作業時間</h2>
+      <div id="planned" class="row"></div>
+      <h2>今の疲労</h2>
+      <div class="scale" data-key="s_fatigue"></div>
+      <h2>今のストレス</h2>
+      <div class="scale" data-key="s_stress"></div>
+      <details>
+        <summary>任意：眠気・睡眠時間</summary>
+        <h2>今の眠気</h2>
+        <select id="s_kss"></select>
+        <h2>昨夜の睡眠時間（時間）</h2>
+        <input id="s_sleep" type="number" min="0" max="24" step="0.5" placeholder="例：6.5">
+      </details>
+      <button class="primary" id="btn-start">作業開始</button>
+      <div class="err" id="err-start"></div>
+    </div>
+    <button class="secondary" id="btn-change-user">利用者を変える</button>
+  </section>
+
+  <!-- 作業中 -->
+  <section id="v-active" class="hidden">
+    <div id="break-banner" class="banner hidden">
+      休憩を検出しました。今の状態を教えてください。
+      <button class="primary" id="btn-break-banner">休憩時の質問に答える</button>
+    </div>
+    <div class="card">
+      <div class="sub" id="active-task"></div>
+      <div class="timer" id="timer">0:00:00</div>
+      <p class="sub" style="text-align:center">作業中です。このまま作業を続けてください。</p>
+      <button class="secondary" id="btn-break">休憩する</button>
+      <button class="primary" id="btn-end">作業終了</button>
+    </div>
+  </section>
+
+  <!-- 休憩時 -->
+  <section id="v-break" class="hidden">
+    <div id="notif-note" class="toast hidden">休憩の通知から開きました。今の状態を答えると、通知に「休憩した」と記録されます。</div>
+    <div class="card">
+      <h2>今の疲労</h2>
+      <div class="scale" data-key="b_fatigue"></div>
+      <h2>今のストレス</h2>
+      <div class="scale" data-key="b_stress"></div>
+      <button class="primary" id="btn-break-send">記録して休憩する</button>
+      <button class="secondary" id="btn-break-cancel">戻る</button>
+      <div class="err" id="err-break"></div>
+    </div>
+  </section>
+
+  <!-- 作業終了 -->
+  <section id="v-end" class="hidden">
+    <div id="auto-note" class="banner hidden">前回の作業は、30分打鍵がなかったため自動で終了しました。作業後の質問に答えてください。</div>
+    <div class="card">
+      <h2>今の疲労</h2>
+      <div class="scale" data-key="e_fatigue"></div>
+      <h2>今のストレス</h2>
+      <div class="scale" data-key="e_stress"></div>
+      <h2>疲労・ストレスの理由（あてはまるものすべて）</h2>
+      <div id="reasons" class="row"></div>
+      <input id="e_other" type="text" placeholder="その他（自由記述）" style="margin-top:8px">
+      <h2>自分で取った休憩</h2>
+      <div class="row">
+        <input id="e_bcount" type="number" min="0" placeholder="回数" style="flex:1">
+        <input id="e_bmin" type="number" min="0" placeholder="合計（分）" style="flex:1">
+      </div>
+      <details>
+        <summary>任意：眠気・作業の負担（NASA-TLX）</summary>
+        <h2>今の眠気</h2>
+        <select id="e_kss"></select>
+        <h2>作業の負担（0〜10）</h2>
+        <div id="tlx"></div>
+      </details>
+      <h2>メモ（任意）</h2>
+      <textarea id="e_memo" placeholder="気づいたこと"></textarea>
+      <button class="primary" id="btn-end-send">送信して終了</button>
+      <div class="err" id="err-end"></div>
+    </div>
+  </section>
+
+  <!-- 完了 -->
+  <section id="v-done" class="hidden">
+    <div class="card">
+      <h2>記録しました</h2>
+      <p>ご協力ありがとうございました。</p>
+      <button class="primary" id="btn-again">新しい作業を始める</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const SCALE = ["まったくない", "少し", "ある程度", "かなり", "非常に"];
+const KSS = ["1：非常にはっきり目覚めている", "2：とてもはっきり目覚めている", "3：目覚めている",
+  "4：どちらかといえば目覚めている", "5：どちらでもない", "6：少し眠い",
+  "7：眠いが、起きているのに努力はいらない", "8：眠く、起きているのに少し努力がいる", "9：とても眠く、眠気と戦っている"];
+const TLX = { mental: "頭の負担（考える・覚える）", physical: "体の負担", temporal: "時間に追われた感じ",
+  performance: "出来ばえ（0：うまくできた〜10：できなかった）", effort: "努力した度合い", frustration: "いらいら・不満" };
+const st = { user: null, session: null, values: {}, task: null, planned: null, reasons: new Set(), endTarget: null, timer: null, poll: null,
+  notif: (() => { const v = new URLSearchParams(location.search).get("notification"); return v && /^\d+$/.test(v) ? +v : null; })() };
+function clearNotif() { st.notif = null; $("notif-note").classList.add("hidden"); history.replaceState(null, "", "/app"); }
+const $ = (id) => document.getElementById(id);
+
+function show(view) {
+  for (const v of ["user", "start", "active", "break", "end", "done"]) $("v-" + v).classList.toggle("hidden", v !== view);
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); setTimeout(() => t.classList.add("hidden"), 3000); }
+async function api(path, opt = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opt });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(data && data.detail ? (typeof data.detail === "string" ? data.detail : "入力を確認してください") : "通信に失敗しました");
+  return data;
+}
+function remember(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+// 5段階のボタン
+document.querySelectorAll(".scale").forEach((el) => {
+  const key = el.dataset.key;
+  SCALE.forEach((label, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.innerHTML = `<b>${i + 1}</b><span>${label}</span>`;
+    b.onclick = () => { st.values[key] = i + 1; el.querySelectorAll("button").forEach((x, j) => x.classList.toggle("on", j === i)); };
+    el.appendChild(b);
+  });
+});
+function resetScales(prefix) {
+  document.querySelectorAll(`.scale[data-key^="${prefix}"] button`).forEach((x) => x.classList.remove("on"));
+  for (const k of Object.keys(st.values)) if (k.startsWith(prefix)) delete st.values[k];
+}
+for (const id of ["s_kss", "e_kss"]) {
+  $(id).innerHTML = `<option value="">答えない</option>` + KSS.map((t, i) => `<option value="${i + 1}">${t}</option>`).join("");
+}
+$("tlx").innerHTML = Object.entries(TLX).map(([k, label]) =>
+  `<div class="tlx"><label>${label}<span id="tlx-v-${k}">−</span></label>
+   <input type="range" min="0" max="10" step="1" value="5" id="tlx-${k}" data-touched="0"></div>`).join("");
+document.querySelectorAll("#tlx input").forEach((r) => r.oninput = () => { r.dataset.touched = "1"; $("tlx-v-" + r.id.slice(4)).textContent = r.value; });
+
+function chips(el, items, multi, onPick) {
+  el.innerHTML = "";
+  items.forEach((t) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = t;
+    b.onclick = () => {
+      if (multi) { b.classList.toggle("on"); }
+      else { el.querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === b)); }
+      onPick(t, b.classList.contains("on"));
+    };
+    el.appendChild(b);
+  });
+}
+
+// 利用者
+async function loadUsers() {
+  const users = (await api("/api/v1/users")).filter((u) => u.registered && u.active);
+  const el = $("users"); el.innerHTML = "";
+  users.forEach((u) => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.textContent = u.display_name ? `${u.display_name}（${u.user_id}）` : u.user_id;
+    b.onclick = () => { st.user = u; remember("survey_user", JSON.stringify(u)); route(); };
+    el.appendChild(b);
+  });
+  if (!users.length) el.textContent = "登録された利用者がいません。管理者に連絡してください。";
+}
+
+// 画面の振り分け
+async function route() {
+  if (!st.user) { await loadUsers(); show("user"); return; }
+  $("who").textContent = `利用者：${st.user.display_name || st.user.user_id}`;
+  const active = await api(`/api/v1/users/${st.user.user_id}/sessions/active`);
+  if (active) {
+    st.session = active; startActive();
+    if (st.notif !== null) { resetScales("b_"); $("notif-note").classList.remove("hidden"); show("break"); }   // 通知から開いた
+    return;
+  }
+  if (st.notif !== null) { location.href = `/feedback/${st.notif}/rested`; return; }   // 作業の記録をしていないときは「休憩した」だけ記録
+  const list = await api(`/api/v1/users/${st.user.user_id}/sessions`);
+  const last = list[0];
+  if (last && last.end_reason === "auto_idle" && !last.answers.some((a) => a.phase === "end")) {
+    openEnd(last.id, true); return;
+  }
+  openStart();
+}
+
+// 作業開始
+function openStart() {
+  st.task = null; st.planned = null; resetScales("s_");
+  show("start");
+}
+$("btn-start").onclick = async () => {
+  $("err-start").textContent = "";
+  if (!st.task || !st.values.s_fatigue || !st.values.s_stress) { $("err-start").textContent = "作業の種類・疲労・ストレスを選んでください"; return; }
+  try {
+    st.session = await api("/api/v1/sessions", { method: "POST", body: JSON.stringify({
+      user_id: st.user.user_id, task_type: st.task, planned: st.planned,
+      fatigue: st.values.s_fatigue, stress: st.values.s_stress,
+      sleepiness: $("s_kss").value ? +$("s_kss").value : null,
+      sleep_hours: $("s_sleep").value !== "" ? +$("s_sleep").value : null }) });
+    startActive();
+  } catch (e) { $("err-start").textContent = e.message; }
+};
+$("btn-change-user").onclick = () => { st.user = null; remember("survey_user", ""); route(); };
+
+// 作業中
+function startActive() {
+  show("active");
+  $("active-task").textContent = `作業：${st.session.task_type}`;
+  clearInterval(st.timer); clearInterval(st.poll);
+  const t0 = st.session.started_at_ms;
+  const tick = () => {
+    const s = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+    $("timer").textContent = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  };
+  tick(); st.timer = setInterval(tick, 1000);
+  const check = async () => {
+    try {
+      const a = await api(`/api/v1/users/${st.user.user_id}/sessions/active`);
+      if (!a) { clearInterval(st.timer); clearInterval(st.poll); route(); return; }
+      st.session = a;
+      const b = a.latest_break;
+      $("break-banner").classList.toggle("hidden", !(b && !b.answered));
+    } catch (e) {}
+  };
+  check(); st.poll = setInterval(check, 20000);
+}
+$("btn-break").onclick = () => { resetScales("b_"); show("break"); };
+$("btn-break-banner").onclick = $("btn-break").onclick;
+$("btn-break-cancel").onclick = () => { clearNotif(); show("active"); };
+$("btn-break-send").onclick = async () => {
+  $("err-break").textContent = "";
+  if (!st.values.b_fatigue || !st.values.b_stress) { $("err-break").textContent = "疲労とストレスを選んでください"; return; }
+  try {
+    st.session = await api(`/api/v1/sessions/${st.session.id}/break`, { method: "POST",
+      body: JSON.stringify({ fatigue: st.values.b_fatigue, stress: st.values.b_stress, notification_id: st.notif }) });
+    clearNotif();
+    $("break-banner").classList.add("hidden");
+    show("active"); toast("記録しました。ゆっくり休んでください。");
+  } catch (e) { $("err-break").textContent = e.message; }
+};
+
+// 作業終了
+function openEnd(sessionId, auto) {
+  st.endTarget = sessionId; st.reasons = new Set(); resetScales("e_");
+  $("auto-note").classList.toggle("hidden", !auto);
+  for (const id of ["e_other", "e_bcount", "e_bmin", "e_memo"]) $(id).value = "";
+  $("e_kss").value = "";
+  document.querySelectorAll("#tlx input").forEach((r) => { r.value = 5; r.dataset.touched = "0"; $("tlx-v-" + r.id.slice(4)).textContent = "−"; });
+  show("end");
+}
+$("btn-end").onclick = () => { clearInterval(st.timer); clearInterval(st.poll); openEnd(st.session.id, false); };
+$("btn-end-send").onclick = async () => {
+  $("err-end").textContent = "";
+  if (!st.values.e_fatigue || !st.values.e_stress) { $("err-end").textContent = "疲労とストレスを選んでください"; return; }
+  const tlx = {};
+  document.querySelectorAll("#tlx input").forEach((r) => { if (r.dataset.touched === "1") tlx[r.id.slice(4)] = +r.value; });
+  try {
+    await api(`/api/v1/sessions/${st.endTarget}/end`, { method: "POST", body: JSON.stringify({
+      fatigue: st.values.e_fatigue, stress: st.values.e_stress, reasons: [...st.reasons],
+      reason_other: $("e_other").value || null,
+      self_break_count: $("e_bcount").value !== "" ? +$("e_bcount").value : null,
+      self_break_minutes: $("e_bmin").value !== "" ? +$("e_bmin").value : null,
+      sleepiness: $("e_kss").value ? +$("e_kss").value : null,
+      nasa_tlx: Object.keys(tlx).length ? tlx : null, memo: $("e_memo").value || null }) });
+    show("done");
+  } catch (e) { $("err-end").textContent = e.message; }
+};
+$("btn-again").onclick = () => route();
+
+// 選択肢を読み込んで始める
+(async () => {
+  const opt = await api("/api/v1/survey/options");
+  chips($("tasks"), opt.task_types, false, (t) => st.task = t);
+  chips($("planned"), opt.planned, false, (t) => st.planned = t);
+  chips($("reasons"), opt.reasons, true, (t, on) => on ? st.reasons.add(t) : st.reasons.delete(t));
+  const saved = recall("survey_user");
+  if (saved) { try { st.user = JSON.parse(saved); } catch (e) {} }
+  route();
+})();
+</script>
+</body>
+</html>
