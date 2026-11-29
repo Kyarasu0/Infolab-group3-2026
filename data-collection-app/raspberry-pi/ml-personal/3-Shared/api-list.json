@@ -25,6 +25,9 @@
     {"name": "get_experiment_records", "method": "GET", "path": "/api/experiments/records", "handler_file": "get-experiment-records.py", "mode": "any", "description": "実験の記録を、新しい順に一覧する"},
     {"name": "get_experiment_record", "method": "GET", "path": "/api/experiments/records/{record_id}", "handler_file": "get-experiment-record.py", "mode": "any", "description": "実験の記録1件の詳細(全パラメータ・foldごとの指標)を返す"},
 
-    {"name": "post_predict", "method": "POST", "path": "/api/predict", "handler_file": "post-predict.py", "mode": "predict", "description": "学習済みモデルで、疲労・ストレスを予測する(通知用バックエンドから呼ばれる)"}
+    {"name": "post_predict", "method": "POST", "path": "/api/predict", "handler_file": "post-predict.py", "mode": "predict", "description": "学習済みモデルで、疲労・ストレスを予測する(通知用バックエンドから呼ばれる)"},
+  {"name": "post_ingest_windows", "method": "POST", "path": "/api/ingest/windows", "handler_file": "post-ingest-windows.py", "mode": "any", "description": "アンケート側から送られた5分の窓を、dataに保存する"},
+  {"name": "post_ingest_session", "method": "POST", "path": "/api/ingest/session", "handler_file": "post-ingest-session.py", "mode": "any", "description": "アンケート側から送られた作業と答え(開始・休憩・終了)を、dataに保存する"},
+  {"name": "get_ingest_summary", "method": "GET", "path": "/api/ingest/summary", "handler_file": "get-ingest-summary.py", "mode": "any", "description": "dataに入っている、人ごとの窓・作業・答えの件数を返す"}
   ]
 }

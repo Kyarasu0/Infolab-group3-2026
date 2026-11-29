@@ -23,3 +23,19 @@ class ExperimentRunRequest(BaseModel):
     parameters: Optional[dict] = None   # {モデル名: {パラメータ名: 値}} の上書き
     note: str = ""
     force: bool = False                 # true なら、実行済みでも、もう一度実行する
+
+
+class IngestWindowsRequest(BaseModel):
+    user_id: str
+    windows: List[dict]   # collect.py の windows.csv の行(window_start, window_end, 特徴量…)
+
+
+class IngestSessionRequest(BaseModel):
+    id: int                       # アンケート側の作業の番号
+    user_id: str
+    started_at_ms: Optional[int] = None
+    ended_at_ms: Optional[int] = None
+    status: str = "active"
+    end_reason: Optional[str] = None
+    task_type: Optional[str] = None
+    answers: List[dict] = []      # 開始・休憩・終了の答え(phase, answered_at_ms, fatigue, stress, …)

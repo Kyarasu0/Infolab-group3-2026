@@ -4,3 +4,7 @@ typing.db
 .venv/
 __pycache__/
 export_*.zip
+# 追加理由: 窓の送信の状態・ML への送信待ち・休憩中の印は、その場だけのものなので、共有しないため
+sender_state_by_Kyarasu.json
+ml_outbox_by_Kyarasu.json
+rest_state_by_Kyarasu.json
