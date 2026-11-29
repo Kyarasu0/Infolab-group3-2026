@@ -5,7 +5,7 @@
 #   data-collection-app/start.sh            # all: センサのないPCで試す用(data-hub と ml(個人用))。collect は動かさない
 #   data-collection-app/start.sh pi         # ラズパイ側: data-hub と ml(個人用)。アンケートの「作業開始」で、collect(計測)も自動で動く
 #   data-collection-app/start.sh server     # サーバー側: ml(全体用)だけ
-# 止めるときは Ctrl+C(裏で動かしたものも一緒に止まる)
+# 止めるときは Ctrl+C、または stop.sh(裏で動かしたものも一緒に止まる)
 #
 # 個人用と全体用は、同じ ml を使う。ML_ROLE(personal / global)で、動きが変わる:
 #   個人用: アンケートの作業終了を見て、AE と SVM を学習する(データは ml/data/ml.db)
@@ -49,7 +49,7 @@ if [[ "$ROLE" == "server" ]]; then
   echo "  学習の画面(全体用): http://${IP:-localhost}:5173"
   echo "  API の仕様(全体用) : http://localhost:${ML_BACKEND_PORT:-8002}/docs"
   echo "=================================================="
-  ML_FRONTEND_LAN=1 ML_ROLE=global ml/start.sh
+  ML_LAN=1 ML_ROLE=global ml/start.sh
   exit 0
 fi
 
@@ -63,9 +63,11 @@ echo "=================================================="
 echo "  アンケート(スマホ): http://${IP:-localhost}:8000/app"
 echo "  アンケート(この PC): http://localhost:8000/app"
 echo "  学習の画面        : http://${IP:-localhost}:5173(同じ Wi-Fi の別の PC・スマホからも開ける)"
-echo "  API の仕様        : http://localhost:8000/docs (アンケート側)、http://localhost:${ML_BACKEND_PORT}/docs (ML 側)"
+echo "  API の仕様        : http://${IP:-localhost}:8000/docs (アンケート側)、http://${IP:-localhost}:${ML_BACKEND_PORT}/docs (ML 側)"
 [[ "$ROLE" == "pi" ]] && echo "  ※ 作業開始のあと、5秒は MacBook に触れず、合図のあと30秒、普段どおりに文章を打ってください(計測の準備)"
+echo "  ※ 他の端末から開けないときは、ラズパイで: sudo ufw allow 8000/tcp && sudo ufw allow 8001/tcp && sudo ufw allow 5173/tcp"
+echo "  止めるとき: data-collection-app/stop.sh(別の画面から、または Ctrl+C)"
 echo "=================================================="
 
 # 4. ml(個人用)を起動する
-ML_FRONTEND_LAN=1 ML_ROLE=personal ml/start.sh
+ML_LAN=1 ML_ROLE=personal ml/start.sh

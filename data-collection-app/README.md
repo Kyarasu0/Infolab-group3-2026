@@ -8,7 +8,8 @@ data-collection-app/
 ├── data-hub/     アンケートと、窓・答えの結び付け(林)。作業の開始・休憩・終了のボタンで、collect を動かす
 ├── ml/           機械学習(川野)。個人用でも全体用でも、同じものを使う(ML_ROLE で切り替え)
 ├── setup.sh      初回だけ
-└── start.sh      2回目以降の起動(pi / server / all)
+├── start.sh      2回目以降の起動(pi / server / all)
+└── stop.sh       start.sh で起動したものを、まとめて止める(計測も止める)
 ```
 
 ## 起動
@@ -48,4 +49,6 @@ curl -X POST http://localhost:8000/api/v1/users -H "Content-Type: application/js
 - アンケートは、スマホで `http://<ラズパイのIP>:8000/app`(起動時に表示される)。学習の画面は、`http://<ラズパイのIP>:5173`。
 - 更新するときは、`git pull` して、もう一度 `./setup.sh pi`、`./start.sh pi`。
 - センサは I2C を有効にして、`i2cdetect -y 1` で `53` が出ることを確かめる(`collect/` の PDF を参照)。ラズパイの時刻が、ネットで合っていること。
+- 止めるとき: `./stop.sh`(SSH をつなぎ直した別の画面からでも使える)。
+- **他の端末(スマホ・Mac)から開けないとき**: ラズパイのファイアウォール(ufw)が止めていることがある。ラズパイで、1回だけ `sudo ufw allow 8000/tcp && sudo ufw allow 8001/tcp && sudo ufw allow 5173/tcp` を実行する(アンケート 8000、ML の API 8001、学習の画面 5173)。
 - ログ: 計測は `collect/start_by_Kyarasu.log` と `collect/data/<名前>/`、サーバ側は tmux の画面に出る。

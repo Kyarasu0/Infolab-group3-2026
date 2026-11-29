@@ -7,7 +7,8 @@
 #   ml/start.sh predict    # 予測モードで起動
 # 止めるときは Ctrl+C(バックエンドも一緒に止まる)
 #
-# 環境変数: ML_ROLE(personal=個人用 / global=全体用。既定 personal)、ML_USER_ID(個人用で、対象の利用者ID。省略すると全員)、
+# 環境変数: ML_LAN(1 で、同じネットワークの別の PC・スマホからも、API と学習の画面を開ける。既定 0)、
+#           ML_ROLE(personal=個人用 / global=全体用。既定 personal)、ML_USER_ID(個人用で、対象の利用者ID。省略すると全員)、
 #           ML_BACKEND_PORT(既定: 個人用 8000、全体用 8002)。そのほかの ML_* は README.md を参照
 # 全体用(global)のときは、データ・学習データ・成果物の置き場を、個人用と別にする
 #
@@ -43,7 +44,10 @@ else
 fi   # フロントの中継先(vite.config.ts)も、これを読む
 
 # 2. バックエンドを裏で起動し、動くまで待つ
-ML_MODE="$MODE" PYTHONPATH=. .venv/bin/uvicorn server:app --app-dir 2-Backend --port "$ML_BACKEND_PORT" &
+# ML_LAN=1 のときは、同じネットワークの別の PC・スマホからも、API を開けるようにする(既定は、この PC だけ)
+LAN="${ML_LAN:-${ML_FRONTEND_LAN:-0}}"
+BIND_HOST=$([[ "$LAN" == "1" ]] && echo 0.0.0.0 || echo 127.0.0.1)
+ML_MODE="$MODE" PYTHONPATH=. .venv/bin/uvicorn server:app --app-dir 2-Backend --host "$BIND_HOST" --port "$ML_BACKEND_PORT" &
 BACKEND_PID=$!
 trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT
 # ラズパイは、torch の読み込みに時間がかかるので、最大 ML_START_TIMEOUT_SEC 秒(既定 180)待つ
@@ -57,5 +61,5 @@ echo "[start] バックエンド起動: http://localhost:${ML_BACKEND_PORT}(${MO
 
 # 3. フロントエンドを起動する(http://localhost:5173)
 cd 1-Frontend
-# ML_FRONTEND_LAN=1 のときは、同じネットワークの別の PC・スマホからも開けるようにする(ラズパイに SSH でつないで起動するとき)
-if [[ "${ML_FRONTEND_LAN:-0}" == "1" ]]; then npm run dev -- --host; else npm run dev; fi
+# ML_LAN=1 のときは、学習の画面も、同じネットワークの別の PC・スマホから開けるようにする(ラズパイに SSH でつないで起動するとき)
+if [[ "$LAN" == "1" ]]; then npm run dev -- --host; else npm run dev; fi
