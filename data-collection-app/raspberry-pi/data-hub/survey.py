@@ -25,8 +25,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import collect_control_by_Kyarasu
 import collect_import
+import ml_forward_by_Kyarasu
 import notifier
+import rest_control_by_Kyarasu
 from db import (Break, Notification, NotificationOutcome, SessionLocal, SurveyResponse, TypingWindow, User,
                 WorkSession, utcnow)
 
@@ -153,6 +156,8 @@ def start_session(body: StartIn, request: Request, db: Session = Depends(get_db)
                           answered_on=_device(request), fatigue=body.fatigue, stress=body.stress,
                           sleepiness=body.sleepiness, sleep_hours=body.sleep_hours))
     db.commit()
+    collect_control_by_Kyarasu.start_collect_by_Kyarasu(s.user_id)        # by_Kyarasu: 計測を始める+窓の送信を始める
+    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # by_Kyarasu: 開始時の答えを、個人用ML へ
     return _session_dict(db, s)
 
 
@@ -199,6 +204,8 @@ def break_survey(session_id: int, body: BreakIn, request: Request, db: Session =
         n = db.get(Notification, body.notification_id)
         if n is not None and n.user_id == s.user_id and n.feedback is None:
             notifier.apply_feedback(db, n.id, "rested")
+    rest_control_by_Kyarasu.begin_rest_by_Kyarasu(s.user_id, s.id)        # by_Kyarasu: 休憩のあいだ、計測を止める
+    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # by_Kyarasu: 休憩時の答えを、個人用ML へ
     return _session_dict(db, s)
 
 
@@ -219,6 +226,8 @@ def end_session(session_id: int, body: EndIn, request: Request, db: Session = De
                           self_break_count=body.self_break_count, self_break_minutes=body.self_break_minutes,
                           nasa_tlx=body.nasa_tlx, memo=body.memo))
     db.commit()
+    collect_control_by_Kyarasu.stop_collect_by_Kyarasu(s.user_id)         # by_Kyarasu: 計測を止める(最後の窓を送る)
+    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # by_Kyarasu: 終了時の答えを、個人用ML へ
     return _session_dict(db, s)
 
 
@@ -332,6 +341,7 @@ def auto_close(db: Session, now: Optional[datetime] = None) -> list[str]:
     """作業中のまま AUTO_END_MIN 分打鍵がなければ、最後に打っていた時刻で終了扱いにする"""
     now = now or utcnow()
     logs = []
+    closed = []
     for s in db.scalars(select(WorkSession).where(WorkSession.status == "active")).all():
         wins = db.scalars(select(TypingWindow).where(TypingWindow.user_id == s.user_id,
                                                      TypingWindow.started_at >= s.started_at)
@@ -341,5 +351,9 @@ def auto_close(db: Session, now: Optional[datetime] = None) -> list[str]:
         if now - last > timedelta(minutes=AUTO_END_MIN):
             s.ended_at, s.status, s.end_reason = last, "ended", "auto_idle"
             logs.append(f"作業#{s.id}（{s.user_id}）を自動で終了扱いにした（{AUTO_END_MIN:g}分打鍵なし）")
+            closed.append(s)
     db.commit()
+    for s in closed:                                                      # by_Kyarasu: 自動終了でも、計測を止めて、個人用ML へ知らせる
+        collect_control_by_Kyarasu.stop_collect_by_Kyarasu(s.user_id)
+        ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)
     return logs

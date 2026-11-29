@@ -4,3 +4,7 @@ typing.db
 .venv/
 __pycache__/
 export_*.zip
+# Kyarasu が追加した、送信の状態と送信待ち
+sender_state_by_Kyarasu.json
+ml_outbox_by_Kyarasu.json
+rest_state_by_Kyarasu.json

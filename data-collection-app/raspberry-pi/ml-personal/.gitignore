@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 experiments/records/*
 !experiments/records/.gitkeep
+
+# 取り込んだデータ(窓・作業・答え)の SQLite
+data/*.db

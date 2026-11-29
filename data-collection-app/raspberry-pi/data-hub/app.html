@@ -98,6 +98,8 @@ input[type=range] { width: 100%; }
       <div class="sub" id="active-task"></div>
       <div class="timer" id="timer">0:00:00</div>
       <p class="sub" style="text-align:center">作業中です。このまま作業を続けてください。</p>
+      <div id="rest-box" class="banner hidden">休憩中です(計測は止めています)。作業に戻るときに、押してください。
+        <button class="primary" id="btn-resume">作業を再開する</button></div>
       <button class="secondary" id="btn-break">休憩する</button>
       <button class="primary" id="btn-end">作業終了</button>
     </div>
@@ -285,6 +287,7 @@ function startActive() {
       const a = await api(`/api/v1/users/${st.user.user_id}/sessions/active`);
       if (!a) { clearInterval(st.timer); clearInterval(st.poll); route(); return; }
       st.session = a;
+      refreshRest_by_Kyarasu();
       const b = a.latest_break;
       $("break-banner").classList.toggle("hidden", !(b && !b.answered));
     } catch (e) {}
@@ -303,7 +306,24 @@ $("btn-break-send").onclick = async () => {
     clearNotif();
     $("break-banner").classList.add("hidden");
     show("active"); toast("記録しました。ゆっくり休んでください。");
+    refreshRest_by_Kyarasu();
   } catch (e) { $("err-break").textContent = e.message; }
+};
+
+// 休憩中かを確かめて、「作業を再開する」を出し入れする(by_Kyarasu)
+async function refreshRest_by_Kyarasu() {
+  try {
+    const r = await api(`/api/v1/sessions/${st.session.id}/rest`);
+    $("rest-box").classList.toggle("hidden", !r.resting);
+    $("btn-break").classList.toggle("hidden", r.resting);
+  } catch (e) {}
+}
+$("btn-resume").onclick = async () => {
+  try {
+    await api(`/api/v1/sessions/${st.session.id}/resume`, { method: "POST" });
+    await refreshRest_by_Kyarasu();
+    toast("作業を再開します。計測の準備のため、5秒は触れず、合図のあと30秒、文章を打ってください。");
+  } catch (e) { toast(e.message); }
 };
 
 // 作業終了

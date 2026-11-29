@@ -12,6 +12,9 @@ TRAINING_DATA_PATH = Path(
     os.environ.get("ML_TRAINING_DATA", PROJECT_ROOT / "data" / "training_data.npz")
 )
 
+# 取り込んだデータ(窓・作業・答え)を入れる SQLite のファイル
+DATA_DB_PATH = Path(os.environ.get("ML_DATA_DB", PROJECT_ROOT / "data" / "ml.db"))
+
 # 起動時のモード("train" か "predict")と、予測で使う既定のシナリオ
 INITIAL_MODE = os.environ.get("ML_MODE", "train")
 DEFAULT_SCENARIO = os.environ.get("ML_DEFAULT_SCENARIO", "01-latent-to-svm")

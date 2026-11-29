@@ -1,0 +1,4 @@
+# 計測のデータ(個人の打鍵の記録)・計測の状態・起動のログは、共有しない
+data/
+.collect_state.json
+start_by_Kyarasu.log
