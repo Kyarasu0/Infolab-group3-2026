@@ -2,16 +2,16 @@
 # 初回用: 各プログラムの準備をする(何度実行してもよい)
 #
 # 使い方(どこから実行してもよい):
-#   data-collection-app/setup.sh          # all: センサのないPCで試す用(data-hub + ml-personal)
-#   data-collection-app/setup.sh pi       # ラズパイ側: collect の点検 + data-hub + ml-personal
-#   data-collection-app/setup.sh server   # サーバー側: ml-global(まだ空なので、何もしない)
+#   data-collection-app/setup.sh            # all: センサのないPCで試す用(data-hub + ml)
+#   data-collection-app/setup.sh pi         # ラズパイ側: collect の点検 + data-hub + ml(個人用)
+#   data-collection-app/setup.sh server     # サーバー側: ml(全体用)
 # 終わったら、起動は start.sh を使う
 #
 # 【全体の流れ】
 # 1. 引数の確認
 # 2. ラズパイ側: collect の点検(pi のときだけ)
-# 3. ラズパイ側: data-hub と ml-personal の準備
-# 4. サーバー側: ml-global の準備(まだ空)
+# 3. ラズパイ側: data-hub の準備
+# 4. 個人用でも全体用でも同じ ml を使うので、ml の準備をする
 
 set -euo pipefail
 
@@ -31,19 +31,16 @@ if [[ "$ROLE" == "pi" ]]; then
   echo "[setup] collect の点検: 完了(collect.py と adxl345.py は同じフォルダのまま使います)"
 fi
 
-# 3. data-hub と ml-personal の準備
+# 3. data-hub の準備(ラズパイ側)
 if [[ "$ROLE" == "all" || "$ROLE" == "pi" ]]; then
   (
-    cd raspberry-pi/data-hub
+    cd data-hub
     [[ -d .venv ]] || python3 -m venv .venv
     .venv/bin/pip install -q -r requirements.txt
   )
   echo "[setup] data-hub: OK"
-  raspberry-pi/ml-personal/setup.sh
 fi
 
-# 4. ml-global の準備
-if [[ "$ROLE" == "server" ]]; then
-  echo "[setup] ml-global はまだ空なので、準備するものはありません"
-fi
+# 4. ml の準備(個人用・全体用で共通)
+ml/setup.sh
 echo "[setup] 完了。起動は data-collection-app/start.sh"

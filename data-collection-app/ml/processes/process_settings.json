@@ -1,0 +1,13 @@
+{
+  "feature_keys": ["n_events", "speed", "speed_cv", "strength_median_g", "strength_cv", "strength_top10_g",
+                   "interrupt_rate_per_min", "activity_ratio", "centroid_median_hz", "coverage"],
+  "high_score": 4,
+  "front_normal_ratio": 0.8,
+  "answers_as_svm_input": true,
+  "break_answer_merge_sec": 120,
+  "scenario": "01-decoded-to-svm",
+  "evaluation_plan": "kfold-5",
+  "scenario_overrides": {},
+  "min_windows_to_learn": { "normal": 10, "abnormal_per_label": 2 },
+  "min_windows_for_prediction": { "normal": 60, "abnormal": 30 }
+}
