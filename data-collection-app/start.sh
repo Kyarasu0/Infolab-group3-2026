@@ -41,11 +41,12 @@ trap 'for pid in "${PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done' EXIT
 
 # 2. サーバー側: 全体用の ml
 if [[ "$ROLE" == "server" ]]; then
+  IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
   echo "=================================================="
-  echo "  学習の画面(全体用): http://localhost:5173"
+  echo "  学習の画面(全体用): http://${IP:-localhost}:5173"
   echo "  API の仕様(全体用) : http://localhost:${ML_BACKEND_PORT:-8002}/docs"
   echo "=================================================="
-  ML_ROLE=global ml/start.sh
+  ML_FRONTEND_LAN=1 ML_ROLE=global ml/start.sh
   exit 0
 fi
 
@@ -58,10 +59,10 @@ IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo "=================================================="
 echo "  アンケート(スマホ): http://${IP:-localhost}:8000/app"
 echo "  アンケート(この PC): http://localhost:8000/app"
-echo "  学習の画面        : http://localhost:5173"
+echo "  学習の画面        : http://${IP:-localhost}:5173(同じ Wi-Fi の別の PC・スマホからも開ける)"
 echo "  API の仕様        : http://localhost:8000/docs (アンケート側)、http://localhost:${ML_BACKEND_PORT}/docs (ML 側)"
 [[ "$ROLE" == "pi" ]] && echo "  ※ 作業開始のあと、5秒は MacBook に触れず、合図のあと30秒、普段どおりに文章を打ってください(計測の準備)"
 echo "=================================================="
 
 # 4. ml(個人用)を起動する
-ML_ROLE=personal ml/start.sh
+ML_FRONTEND_LAN=1 ML_ROLE=personal ml/start.sh

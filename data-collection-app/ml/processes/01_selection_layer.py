@@ -9,6 +9,12 @@
   高 → 高                                              : 全部の窓を「異常」にする(名前は、終了時の状態)
   高 → 低(回復)                                      : 使わない
 
+通常だけ、または異常だけでも、できる学習は始める(部品ごとに、材料があれば学習する):
+  AE           : 通常の窓が、min_windows_to_learn.normal 個以上
+  SVM          : 異常が2種類以上(各 abnormal_per_label 個以上)
+  クラスタリング: 異常の状態ごとに、abnormal_per_label 個以上
+窓が abnormal_per_label 個に満たない状態は、使わない(報告の dropped_labels)。
+
 各窓には、問題データ(feature_keys の特徴量)に、その連続作業の答え(終了時の疲労・ストレス)を足せる
 (answers_as_svm_input。学習のあいだだけの設定。予測のときには、答えが無いので、使えない)。
 評価では、同じ作業の窓を同じ fold に入れるため、各窓に作業の番号(session_id)を付ける。
@@ -33,9 +39,9 @@ def load_settings() -> dict:
 
 @dataclass
 class Selection:
-    data: Optional[TrainingData]   # 学習できる形のデータ(足りないときは None)
-    report: dict                   # 何を、どう振り分けたかの報告
-    ready: bool                    # 学習を始められるか
+    data: Optional[TrainingData]   # 学習できる形のデータ(1つも学習できないときは None。片方が無いときは、その配列が空)
+    report: dict                   # 何を、どう振り分けたかの報告(report["parts"] に、学習できる部品)
+    ready: bool                    # 学習を始められるか(学習できる部品が、1つでもあるか)
     reason: str = ""               # 始められないときの理由
 
 
@@ -119,25 +125,29 @@ def select(user_id: Optional[str] = None, settings: Optional[dict] = None) -> Se
         labels += [end_state] * len(abnormal)
         labeled_groups += [session] * len(abnormal)
 
+    # 窓が少なすぎる状態は、使わない(SVM の学習・クラスタリングが、成り立たないため)
+    need = settings["min_windows_to_learn"]
+    dropped = {label: labels.count(label) for label in set(labels) if labels.count(label) < need["abnormal_per_label"]}
+    if dropped:
+        keep = [i for i, label in enumerate(labels) if label not in dropped]
+        labeled_rows, labels, labeled_groups = [labeled_rows[i] for i in keep], [labels[i] for i in keep], [labeled_groups[i] for i in keep]
     report["windows"]["normal"] = len(normal_rows)
     for label in sorted(set(labels)):
         report["windows"]["abnormal"][label] = labels.count(label)
 
-    # 学習を始められるだけの窓があるか(SVM は2種類以上の状態が要る)
-    need = settings["min_windows_to_learn"]
-    counts = [labels.count(label) for label in set(labels)]
-    reason = ""
-    if len(normal_rows) < need["normal"]:
-        reason = f"通常の窓が足りません({len(normal_rows)} / {need['normal']})"
-    elif len(counts) < 2:
-        reason = f"異常の状態が2種類以上必要です(今: {len(counts)}種類)"
-    elif min(counts) < need["abnormal_per_label"]:
-        reason = f"異常の窓が、状態ごとに{need['abnormal_per_label']}個以上必要です(今: {report['windows']['abnormal']})"
-    if reason:
+    # 学習できる部品: AE は通常があれば、SVM は異常が2種類あれば、クラスタリングは状態ごとに
+    report["parts"] = {"autoencoder": len(normal_rows) >= need["normal"], "svm": len(set(labels)) >= 2,
+                       "clustering": sorted(set(labels)), "dropped_labels": dropped}
+    parts = report["parts"]
+    if not (parts["autoencoder"] or parts["svm"] or parts["clustering"]):
+        reason = (f"学習できる材料がありません(通常の窓: {len(normal_rows)} / {need['normal']}、"
+                  f"異常: {report['windows']['abnormal']}、少なすぎて使わない状態: {dropped})")
         return Selection(None, report, False, reason)
 
+    width = len(keys) + (2 if use_answers else 0)
+    as_array = lambda rows: np.array(rows, dtype=float) if rows else np.empty((0, width))
     data = TrainingData(
-        normal_x=np.array(normal_rows), labeled_x=np.array(labeled_rows), labels=np.array(labels),
+        normal_x=as_array(normal_rows), labeled_x=as_array(labeled_rows), labels=np.array(labels, dtype=str),
         feature_dim=len(keys) if use_answers else None,
-        normal_groups=np.array(normal_groups), labeled_groups=np.array(labeled_groups))
+        normal_groups=np.array(normal_groups, dtype=int), labeled_groups=np.array(labeled_groups, dtype=int))
     return Selection(data, report, True)

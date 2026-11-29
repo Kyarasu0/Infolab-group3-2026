@@ -112,11 +112,18 @@ def test_回復した連続作業は使わず_休憩の押し直しは1つにま
     assert layer.continuous_works("kawano", env)[-1]["session_id"] == 21
 
 
-def test_状態が足りないときは_理由つきで学習しない(env):
+def test_通常だけでも_できる部品として選ばれる(env):
     for session in range(1, 4):
         _add_session(session, (1, 1), (2, 1))                             # 通常だけ
     selection = _layer("01_selection_layer").select("kawano")
-    assert not selection.ready and "異常" in selection.reason
+    assert selection.ready and selection.report["parts"]["autoencoder"] and not selection.report["parts"]["svm"]
+    assert len(selection.data.labeled_x) == 0 and selection.data.normal_x.shape == (60, len(KEYS) + 2)
+
+
+def test_窓が少なすぎる状態は使わず_何も学習できなければ理由を返す(env):
+    _add_session(1, (1, 1), (5, 2), windows=5, shift=5.0)                  # 通常4窓・異常1窓(どちらも足りない)
+    selection = _layer("01_selection_layer").select("kawano")
+    assert not selection.ready and "材料" in selection.reason and selection.report["parts"]["dropped_labels"] == {"fatigue": 1}
 
 
 # ---------------- 03 予測レイヤー ----------------
@@ -147,11 +154,68 @@ def test_作業終了を見つけたら_選定_学習_予測の判定まで動�
     assert again["status"] == "learned" and again["learning"]["cross_validation"]["status"] == "exists"
 
 
-def test_学習できる数がないときは_理由を記録して_学習済みにする(env):
-    _add_session(1, (1, 1), (2, 1))
+def test_学習できる材料がないときは_理由を記録して_学習済みにする(env):
+    _add_session(1, (1, 1), (2, 1), windows=3)
     orchestrator = process_loader.get_orchestrator()
     run = orchestrator.tick()
     assert run["status"] == "not_ready" and orchestrator.tick() is None
+
+
+def test_通常だけでも_AEだけは学習される(env):
+    for session in range(1, 4):
+        _add_session(session, (1, 1), (2, 1))
+    run = process_loader.get_orchestrator().tick()
+    assert run["status"] == "learned" and run["learning"]["partial"] and run["learning"]["trained"] == ["autoencoder"]
+    assert (backend_settings.ARTIFACTS_DIR / "partial" / "autoencoder").exists()
+    assert not (backend_settings.ARTIFACTS_DIR / "01-decoded-to-svm").exists()
+    assert run["prediction"]["can_predict"] is False                      # 部分的な学習では、予測に切り替えられない
+
+
+def test_異常だけでも_SVMとクラスタリングは学習される(env):
+    for session in range(1, 4):
+        _add_session(session, (4, 4), (5, 2), shift=5.0)                  # 高→高(疲労)
+    for session in range(4, 7):
+        _add_session(session, (4, 4), (2, 5), shift=-5.0)                 # 高→高(ストレス)
+    run = process_loader.get_orchestrator().tick()
+    assert run["status"] == "learned" and run["learning"]["partial"]
+    assert run["learning"]["trained"] == ["svm", "clustering:fatigue", "clustering:stress"]
+    assert "autoencoder" in run["learning"]["skipped"]
+    assert (backend_settings.ARTIFACTS_DIR / "partial" / "svm.joblib").exists()
+
+
+def test_異常が1種類だけなら_AEとクラスタリングだけ学習する(env):
+    for session in range(1, 4):
+        _add_session(session, (1, 1), (2, 1))
+    for session in range(4, 7):
+        _add_session(session, (1, 1), (5, 2), shift=5.0)
+    run = process_loader.get_orchestrator().tick()
+    assert run["learning"]["trained"] == ["autoencoder", "clustering:fatigue"] and "svm" in run["learning"]["skipped"]
+
+
+def test_評価できなくても_学習は行われる(env, monkeypatch):
+    _fill()
+    from experiments.recorder import experiment_recorder
+
+    def broken(*args, **kwargs):
+        raise ValueError("作業の数が足りない")
+    monkeypatch.setattr(process_loader.load_process("02_learning_layer"), "execute_experiment", broken)
+    run = process_loader.get_orchestrator().tick()
+    assert run["status"] == "learned" and run["learning"]["cross_validation"]["status"] == "skipped"
+    assert (backend_settings.ARTIFACTS_DIR / "01-decoded-to-svm" / "scenario.json").exists()
+
+
+def test_両方そろえば_部品だけの古い結果は消える(env):
+    for session in range(1, 4):
+        _add_session(session, (1, 1), (2, 1))
+    orchestrator = process_loader.get_orchestrator()
+    orchestrator.tick()                                                   # 通常だけ → AE だけ
+    assert (backend_settings.ARTIFACTS_DIR / "partial").exists()
+    for session in range(4, 7):
+        _add_session(session, (1, 1), (5, 2), shift=5.0)
+    for session in range(7, 10):
+        _add_session(session, (1, 1), (2, 5), shift=-5.0)
+    assert orchestrator.tick()["learning"].get("partial") is None         # 両方そろった → シナリオの学習
+    assert not (backend_settings.ARTIFACTS_DIR / "partial").exists()
 
 
 def test_予測モードのあいだは学習しない(env):
