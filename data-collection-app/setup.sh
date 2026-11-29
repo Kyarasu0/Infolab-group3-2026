@@ -15,6 +15,9 @@
 
 set -euo pipefail
 
+# 管理者権限が無いラズパイでは、Node.js を ~/apps/node に置く(あれば、使う)
+[[ -d "$HOME/apps/node/bin" ]] && export PATH="$HOME/apps/node/bin:$PATH"
+
 # 1. 引数の確認
 ROLE="${1:-all}"
 if [[ "$ROLE" != "all" && "$ROLE" != "pi" && "$ROLE" != "server" ]]; then
