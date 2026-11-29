@@ -98,6 +98,7 @@ input[type=range] { width: 100%; }
       <div class="sub" id="active-task"></div>
       <div class="timer" id="timer">0:00:00</div>
       <p class="sub" style="text-align:center">作業中です。このまま作業を続けてください。</p>
+      <!-- 追加理由: 休憩のあいだ計測を止めているので、作業に戻ったことを知らせるボタンが要るため -->
       <div id="rest-box" class="banner hidden">休憩中です(計測は止めています)。作業に戻るときに、押してください。
         <button class="primary" id="btn-resume">作業を再開する</button></div>
       <button class="secondary" id="btn-break">休憩する</button>
@@ -287,7 +288,7 @@ function startActive() {
       const a = await api(`/api/v1/users/${st.user.user_id}/sessions/active`);
       if (!a) { clearInterval(st.timer); clearInterval(st.poll); route(); return; }
       st.session = a;
-      refreshRest_by_Kyarasu();
+      refreshRest_by_Kyarasu();   // 追加理由: 画面を開き直しても、休憩中なら再開ボタンを出すため
       const b = a.latest_break;
       $("break-banner").classList.toggle("hidden", !(b && !b.answered));
     } catch (e) {}
@@ -306,11 +307,11 @@ $("btn-break-send").onclick = async () => {
     clearNotif();
     $("break-banner").classList.add("hidden");
     show("active"); toast("記録しました。ゆっくり休んでください。");
-    refreshRest_by_Kyarasu();
+    refreshRest_by_Kyarasu();   // 追加理由: 休憩の答えを送った直後に、再開ボタンを出すため
   } catch (e) { $("err-break").textContent = e.message; }
 };
 
-// 休憩中かを確かめて、「作業を再開する」を出し入れする(by_Kyarasu)
+// 追加理由: 休憩中かをサーバに確かめて、「作業を再開する」と「休憩する」を出し入れするため
 async function refreshRest_by_Kyarasu() {
   try {
     const r = await api(`/api/v1/sessions/${st.session.id}/rest`);
@@ -318,6 +319,7 @@ async function refreshRest_by_Kyarasu() {
     $("btn-break").classList.toggle("hidden", r.resting);
   } catch (e) {}
 }
+// 追加理由: 休憩から戻ったことをサーバに知らせて、計測を始め直すため
 $("btn-resume").onclick = async () => {
   try {
     await api(`/api/v1/sessions/${st.session.id}/resume`, { method: "POST" });

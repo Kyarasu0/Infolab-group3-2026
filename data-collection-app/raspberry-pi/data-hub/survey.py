@@ -25,11 +25,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-import collect_control_by_Kyarasu
+import collect_control_by_Kyarasu   # 追加理由: 作業の開始・終了のボタンで、collect.py の計測を動かすため
 import collect_import
-import ml_forward_by_Kyarasu
+import ml_forward_by_Kyarasu      # 追加理由: 作業と答えを、個人用ML へ送るため
 import notifier
-import rest_control_by_Kyarasu
+import rest_control_by_Kyarasu    # 追加理由: 休憩のあいだ計測を止め、再開ボタンで始め直すため
 from db import (Break, Notification, NotificationOutcome, SessionLocal, SurveyResponse, TypingWindow, User,
                 WorkSession, utcnow)
 
@@ -156,8 +156,8 @@ def start_session(body: StartIn, request: Request, db: Session = Depends(get_db)
                           answered_on=_device(request), fatigue=body.fatigue, stress=body.stress,
                           sleepiness=body.sleepiness, sleep_hours=body.sleep_hours))
     db.commit()
-    collect_control_by_Kyarasu.start_collect_by_Kyarasu(s.user_id)        # by_Kyarasu: 計測を始める+窓の送信を始める
-    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # by_Kyarasu: 開始時の答えを、個人用ML へ
+    collect_control_by_Kyarasu.start_collect_by_Kyarasu(s.user_id)        # 追加理由: 作業開始のボタンで、collect.py の計測と、5分ごとの窓の送信を始めるため
+    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # 追加理由: 開始時の答え(疲労・ストレス)を、個人用ML の学習データにするため
     return _session_dict(db, s)
 
 
@@ -204,8 +204,8 @@ def break_survey(session_id: int, body: BreakIn, request: Request, db: Session =
         n = db.get(Notification, body.notification_id)
         if n is not None and n.user_id == s.user_id and n.feedback is None:
             notifier.apply_feedback(db, n.id, "rested")
-    rest_control_by_Kyarasu.begin_rest_by_Kyarasu(s.user_id, s.id)        # by_Kyarasu: 休憩のあいだ、計測を止める
-    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # by_Kyarasu: 休憩時の答えを、個人用ML へ
+    rest_control_by_Kyarasu.begin_rest_by_Kyarasu(s.user_id, s.id)        # 追加理由: 休憩のあいだは、打鍵のデータを取らないようにするため
+    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # 追加理由: 休憩時の答えを、連続作業の区切りと答えとして、個人用ML に渡すため
     return _session_dict(db, s)
 
 
@@ -226,8 +226,8 @@ def end_session(session_id: int, body: EndIn, request: Request, db: Session = De
                           self_break_count=body.self_break_count, self_break_minutes=body.self_break_minutes,
                           nasa_tlx=body.nasa_tlx, memo=body.memo))
     db.commit()
-    collect_control_by_Kyarasu.stop_collect_by_Kyarasu(s.user_id)         # by_Kyarasu: 計測を止める(最後の窓を送る)
-    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # by_Kyarasu: 終了時の答えを、個人用ML へ
+    collect_control_by_Kyarasu.stop_collect_by_Kyarasu(s.user_id)         # 追加理由: 作業終了のボタンで、計測を止め、最後の窓を送るため
+    ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)                  # 追加理由: 終了時の答えを送り、個人用ML が作業終了を知って学習を始められるようにするため
     return _session_dict(db, s)
 
 
@@ -341,7 +341,7 @@ def auto_close(db: Session, now: Optional[datetime] = None) -> list[str]:
     """作業中のまま AUTO_END_MIN 分打鍵がなければ、最後に打っていた時刻で終了扱いにする"""
     now = now or utcnow()
     logs = []
-    closed = []
+    closed = []   # 追加理由: 押し忘れで自動終了した作業にも、計測の停止と ML への通知をするため
     for s in db.scalars(select(WorkSession).where(WorkSession.status == "active")).all():
         wins = db.scalars(select(TypingWindow).where(TypingWindow.user_id == s.user_id,
                                                      TypingWindow.started_at >= s.started_at)
@@ -353,7 +353,7 @@ def auto_close(db: Session, now: Optional[datetime] = None) -> list[str]:
             logs.append(f"作業#{s.id}（{s.user_id}）を自動で終了扱いにした（{AUTO_END_MIN:g}分打鍵なし）")
             closed.append(s)
     db.commit()
-    for s in closed:                                                      # by_Kyarasu: 自動終了でも、計測を止めて、個人用ML へ知らせる
+    for s in closed:                                                      # 追加理由: 自動終了でも、ボタンで終了したときと同じ後始末をするため
         collect_control_by_Kyarasu.stop_collect_by_Kyarasu(s.user_id)
         ml_forward_by_Kyarasu.sync_session_by_Kyarasu(db, s)
     return logs
