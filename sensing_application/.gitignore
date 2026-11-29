@@ -2,3 +2,5 @@
 raw_logs/
 __pycache__/
 *.pyc
+.sensing.pid
+sensing.log
