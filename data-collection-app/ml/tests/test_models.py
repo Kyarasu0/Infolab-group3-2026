@@ -54,3 +54,16 @@ def test_svmとクラスタリングは任意の次元で動く(tmp_path):
     clustering = ClusteringModel()
     clustering.fit(data.labeled_x)
     assert len(clustering.predict(data.labeled_x)) == len(data.labeled_x)
+
+
+def test_SVMは_1個しかないクラスがあっても学習でき_確率は判定した状態だけが1になる():
+    import numpy as np
+    from models.svm.svm_classifier import SvmClassifier
+    rng = np.random.default_rng(0)
+    x = np.vstack([rng.normal(0, 1, (5, 4)), rng.normal(6, 1, (1, 4)), rng.normal(-6, 1, (4, 4))])
+    labels = ["a"] * 5 + ["b"] + ["c"] * 4                       # b は 1個(較正ができない)
+    svm = SvmClassifier()
+    svm.fit(x, labels)
+    assert svm.predict(x[:1]) == ["a"]
+    assert svm.predict_proba(x[:1])[0] == {"a": 1.0, "b": 0.0, "c": 0.0}
+    assert svm.describe()["total_support_vectors"] > 0

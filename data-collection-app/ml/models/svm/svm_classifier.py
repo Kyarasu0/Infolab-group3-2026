@@ -29,21 +29,24 @@ class SvmClassifier:
             class_weight=self.params["class_weight"],
             random_state=self.params["seed"],
         )
-        calibrated_svm = CalibratedClassifierCV(
-            svm, ensemble=False, cv=max(2, min(5, smallest_class_count))
-        )
+        # どれかのクラスが1個しかないと、確率の較正ができない。そのときは、較正なしで学習する(確率は、判定した状態が 1、ほかが 0)
+        model = (CalibratedClassifierCV(svm, ensemble=False, cv=max(2, min(5, smallest_class_count)))
+                 if smallest_class_count >= 2 else svm)
 
         # 2. 標準化と合わせて、特徴量とラベルで学習する
-        self.pipeline = make_pipeline(StandardScaler(), calibrated_svm)
+        self.pipeline = make_pipeline(StandardScaler(), model)
         self.pipeline.fit(as_2d_array(features), labels)
 
     def predict(self, features) -> list:
         return [str(label) for label in self.pipeline.predict(as_2d_array(features))]
 
     def predict_proba(self, features) -> list:
-        # 1. クラスごとの確率を、サンプルごとの辞書にして返す
-        probabilities = self.pipeline.predict_proba(as_2d_array(features))
+        # 1. クラスごとの確率を、サンプルごとの辞書にして返す(較正なしのときは、判定した状態が 1、ほかが 0)
+        x = as_2d_array(features)
         classes = [str(label) for label in self.pipeline.classes_]
+        if not hasattr(self.pipeline[-1], "calibrated_classifiers_"):
+            return [{label: 1.0 if label == predicted else 0.0 for label in classes} for predicted in self.predict(x)]
+        probabilities = self.pipeline.predict_proba(x)
         return [
             {label: float(value) for label, value in zip(classes, row)}
             for row in probabilities
@@ -52,7 +55,8 @@ class SvmClassifier:
     def describe(self) -> dict:
         """サポートベクターの数など、学習結果の構成を返す"""
         # 1. 較正の中に入っている、学習済みSVMを取り出す
-        svm = self.pipeline[-1].calibrated_classifiers_[0].estimator
+        model = self.pipeline[-1]
+        svm = model.calibrated_classifiers_[0].estimator if hasattr(model, "calibrated_classifiers_") else model
         classes = [str(label) for label in svm.classes_]
         return {
             "model": "svm",
