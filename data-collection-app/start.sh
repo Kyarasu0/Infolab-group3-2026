@@ -65,7 +65,7 @@ echo "  アンケート(この PC): http://localhost:8000/app"
 echo "  学習の画面        : http://${IP:-localhost}:5173(同じ Wi-Fi の別の PC・スマホからも開ける)"
 echo "  API の仕様        : http://${IP:-localhost}:8000/docs (アンケート側)、http://${IP:-localhost}:${ML_BACKEND_PORT}/docs (ML 側)"
 [[ "$ROLE" == "pi" ]] && echo "  ※ 作業開始のあと、5秒は MacBook に触れず、合図のあと30秒、普段どおりに文章を打ってください(計測の準備)"
-echo "  ※ 他の端末から開けないときは、ラズパイで: sudo ufw allow 8000/tcp && sudo ufw allow 8001/tcp && sudo ufw allow 5173/tcp"
+echo "  ※ 他の端末から開けないときは、ラズパイのファイアウォールを、同じ LAN にだけ開ける(README の「ファイアウォール」)"
 echo "  止めるとき: data-collection-app/stop.sh(別の画面から、または Ctrl+C)"
 echo "=================================================="
 

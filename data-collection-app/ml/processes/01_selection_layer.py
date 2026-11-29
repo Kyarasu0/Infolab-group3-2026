@@ -15,11 +15,15 @@
   クラスタリング: 異常の状態ごとに、abnormal_per_label 個以上
 窓が abnormal_per_label 個に満たない状態は、使わない(報告の dropped_labels)。
 
+窓の特徴量に、空欄がある(打鍵が少なく、計算できなかった)ときは、空欄が max_missing_features 個までなら、
+全部の窓の中央値で埋めて使う。それより多い窓は、使わない(報告の windows.dropped_missing / imputed / feature_medians)。
+
 各窓には、問題データ(feature_keys の特徴量)に、その連続作業の答え(終了時の疲労・ストレス)を足せる
 (answers_as_svm_input。学習のあいだだけの設定。予測のときには、答えが無いので、使えない)。
 評価では、同じ作業の窓を同じ fold に入れるため、各窓に作業の番号(session_id)を付ける。
 """
 import json
+import statistics
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -55,9 +59,35 @@ def _ms(window: dict) -> int:
     return int(datetime.fromisoformat(window["window_start"]).timestamp() * 1000)
 
 
+def _number(value) -> Optional[float]:
+    """数ならそのまま、数の文字列("6.18")なら数にする。空欄・数でない値は None(windows.csv の値は、文字列で届くことがある)"""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _raw_features(window: dict, keys: list) -> list:
+    """窓の特徴量を、keys の順に返す(空欄・数でない値は None)"""
+    values = [_number(window.get(key)) for key in keys]
+    return [None if v is None or v != v else v for v in values]
+
+
 def _features(window: dict, keys: list) -> Optional[list]:
-    values = [window.get(key) for key in keys]
-    return None if any(not isinstance(v, (int, float)) or isinstance(v, bool) for v in values) else [float(v) for v in values]
+    """空欄が1つもない窓の特徴量(1つでも空欄があれば None)"""
+    values = _raw_features(window, keys)
+    return None if any(v is None for v in values) else values
+
+
+def _medians(all_values: list, keys: list) -> dict:
+    """特徴量ごとの中央値(空欄を埋めるため)。1つも値が無い特徴量は 0"""
+    medians = {}
+    for column, key in enumerate(keys):
+        present = [row[column] for row in all_values if row[column] is not None]
+        medians[key] = float(statistics.median(present)) if present else 0.0
+    return medians
 
 
 def _merge_break_answers(answers: list, merge_sec: float) -> list:
@@ -90,15 +120,26 @@ def select(user_id: Optional[str] = None, settings: Optional[dict] = None) -> Se
     """データベースの窓と答えから、学習用のデータを作る"""
     settings = settings or load_settings()
     keys, high, ratio = settings["feature_keys"], settings["high_score"], settings["front_normal_ratio"]
+    max_missing = settings.get("max_missing_features", 0)
     use_answers = settings["answers_as_svm_input"]
     report = {"user_id": user_id, "feature_keys": keys, "high_score": high, "answers_as_svm_input": use_answers,
               "continuous_works": {"low_to_low": 0, "low_to_high": 0, "high_to_high": 0, "recovery_excluded": 0, "no_windows": 0},
-              "windows": {"normal": 0, "abnormal": {}}}
+              "windows": {"normal": 0, "abnormal": {}, "dropped_missing": 0, "imputed": 0}}
     normal_rows, labeled_rows, labels, normal_groups, labeled_groups = [], [], [], [], []
 
-    for work in continuous_works(user_id, settings):
-        rows = [(w, _features(w, keys)) for w in work["windows"]]
-        rows = [features for _, features in rows if features is not None]
+    works = continuous_works(user_id, settings)
+    medians = _medians([_raw_features(w, keys) for work in works for w in work["windows"]], keys)
+    report["feature_medians"] = medians
+    for work in works:
+        rows = []
+        for window in work["windows"]:
+            raw = _raw_features(window, keys)
+            missing = sum(value is None for value in raw)
+            if missing > max_missing:
+                report["windows"]["dropped_missing"] += 1
+                continue
+            report["windows"]["imputed"] += 1 if missing else 0
+            rows.append([medians[key] if value is None else value for key, value in zip(keys, raw)])
         if not rows:
             report["continuous_works"]["no_windows"] += 1
             continue

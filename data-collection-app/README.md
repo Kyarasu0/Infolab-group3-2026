@@ -50,5 +50,12 @@ curl -X POST http://localhost:8000/api/v1/users -H "Content-Type: application/js
 - 更新するときは、`git pull` して、もう一度 `./setup.sh pi`、`./start.sh pi`。
 - センサは I2C を有効にして、`i2cdetect -y 1` で `53` が出ることを確かめる(`collect/` の PDF を参照)。ラズパイの時刻が、ネットで合っていること。
 - 止めるとき: `./stop.sh`(SSH をつなぎ直した別の画面からでも使える)。
-- **他の端末(スマホ・Mac)から開けないとき**: ラズパイのファイアウォール(ufw)が止めていることがある。ラズパイで、1回だけ `sudo ufw allow 8000/tcp && sudo ufw allow 8001/tcp && sudo ufw allow 5173/tcp` を実行する(アンケート 8000、ML の API 8001、学習の画面 5173)。
+- **他の端末(スマホ・Mac)から開けないとき**: ラズパイのファイアウォール(ufw)が止めている。**同じ LAN(192.168.11.0/24)の端末にだけ**開ける(インターネット側には開けない)。
+  ```bash
+  # 「Anywhere」で開けてしまった場合は、先に消す(IPv4 と IPv6 の両方が消える)
+  sudo ufw delete allow 8000/tcp ; sudo ufw delete allow 5173/tcp ; sudo ufw delete allow 8003/tcp ; sudo ufw delete allow 8001/tcp
+  # 同じ LAN からだけ、開ける(アンケート 8000、学習の画面 5173、センシングアプリ 8003、ML の API 8001)
+  for p in 8000 5173 8003 8001; do sudo ufw allow from 192.168.11.0/24 to any port $p proto tcp; done
+  sudo ufw status numbered      # 「192.168.11.0/24」からだけの許可になっていることを確かめる
+  ```
 - ログ: 計測は `collect/start_by_Kyarasu.log` と `collect/data/<名前>/`、サーバ側は tmux の画面に出る。
