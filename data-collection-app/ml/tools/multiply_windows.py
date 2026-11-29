@@ -15,8 +15,6 @@
 """
 import argparse
 import json
-import os
-import shutil
 import sqlite3
 import sys
 from datetime import datetime, timedelta
@@ -110,42 +108,24 @@ def main() -> None:
     parser.add_argument("--clear-demo", action="store_true", help="--show-in-ui で置いたデモ(成果物・学習データ)を消す")
     args = parser.parse_args()
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import demo_runner
+
     if args.clear_demo:
-        marker = root / "artifacts" / "DEMO.txt"
-        if not marker.exists():
-            print("画面に出したデモは、ありません(artifacts/DEMO.txt がありません)")
-            return
-        shutil.rmtree(root / "artifacts", ignore_errors=True)
-        (root / "data" / "training_data.npz").unlink(missing_ok=True)
-        print("画面に出したデモを、消しました(artifacts/ と data/training_data.npz)")
+        print(demo_runner.clear_demo())
         return
 
     jitter = args.jitter if args.jitter is not None else (0.08 if args.spread_states else 0.0)
     options = dict(spread_states=args.spread_states, jitter=jitter)
-    if not args.learn:
-        times = int(args.times)
-        print(f"作りました: {args.dest}({times}倍) {multiply(args.source, args.dest, times, **options)}")
-        return
-
-    # 学習: 本物の記録・DB を上書きしないよう、試験用の場所を指定してから、読み込む
-    os.environ.update(ML_DATA_DB=str(args.dest), ML_RECORDS_DIR=str(root / "experiments" / "records-test"))
-    if not args.show_in_ui:
-        os.environ.update(ML_ARTIFACTS_DIR=str(root / "artifacts-test"), ML_TRAINING_DATA=str(root / "data" / "training_data_test.npz"))
-    sys.path[:0] = [str(root), str(root / "2-Backend")]
-    from functions import app_state, process_loader                  # 環境変数のあとに読み込む
-    app_state.mode_state.change("train")
-    selection_layer = process_loader.load_process("01_selection_layer")
-
-    def enough() -> bool:
-        """デモで、散布図などが見られる数か: 通常の窓が30個以上、異常は、3種類とも、各6個以上(評価の k=5 分割が成り立つ数)"""
-        report = selection_layer.select(None, selection_layer.load_settings()).report
-        abnormal = report["windows"]["abnormal"]
-        return report["windows"]["normal"] >= 30 and len(abnormal) >= 3 and min(abnormal.values()) >= 6
-
     if args.times == "auto":
+        if not args.learn:
+            raise SystemExit("--times auto は、--learn と一緒に使います")
         for times in range(1, 61):
             counts = multiply(args.source, args.dest, times, **options)
-            if enough():
+            report = demo_runner.selection_report(args.dest)
+            abnormal = report["windows"]["abnormal"]
+            # デモで、散布図などが見られる数: 通常の窓が30個以上、異常は、3種類とも、各6個以上(評価の k=5 分割が成り立つ数)
+            if report["windows"]["normal"] >= 30 and len(abnormal) >= 3 and min(abnormal.values()) >= 6:
                 break
         else:
             raise SystemExit("60倍にしても、学習できる数になりません(元のデータが少なすぎます)")
@@ -153,11 +133,8 @@ def main() -> None:
     else:
         times = int(args.times)
         print(f"作りました: {args.dest}({times}倍) {multiply(args.source, args.dest, times, **options)}")
-    run = process_loader.load_process("00_orchestrator").Orchestrator(role="personal").tick(force=True)
-    if args.show_in_ui and run and run.get("status") == "learned":
-        (root / "artifacts").mkdir(exist_ok=True)
-        (root / "artifacts" / "DEMO.txt").write_text("疑似データ(tools/multiply_windows.py)で作った、デモ用の成果物です。消すには --clear-demo\n", encoding="utf-8")
-    print(json.dumps(run, ensure_ascii=False, indent=2, default=str))
+    if args.learn:
+        demo_runner.print_summary(demo_runner.learn(args.dest, args.show_in_ui))
 
 
 if __name__ == "__main__":

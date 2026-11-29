@@ -19,6 +19,7 @@ def test_データが少ない窓は理由つきで断る():
     assert "coverage" in sender.judge_window_by_Kyarasu(_row("a", coverage=0.3))
     assert "休憩" in sender.judge_window_by_Kyarasu(_row("a", events=2))
     assert sender.judge_window_by_Kyarasu(_row("a", speed="")) == "特徴量が空"
+    assert "休憩" in sender.judge_window_by_Kyarasu(_row("a", events=3, speed=""))      # 打鍵が少ないときは、原因(打鍵が少ない)を先に伝える
 
 
 @pytest.fixture
