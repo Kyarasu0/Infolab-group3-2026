@@ -46,7 +46,8 @@ fi   # フロントの中継先(vite.config.ts)も、これを読む
 ML_MODE="$MODE" PYTHONPATH=. .venv/bin/uvicorn server:app --app-dir 2-Backend --port "$ML_BACKEND_PORT" &
 BACKEND_PID=$!
 trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT
-for _ in $(seq 1 30); do
+# ラズパイは、torch の読み込みに時間がかかるので、最大 ML_START_TIMEOUT_SEC 秒(既定 180)待つ
+for _ in $(seq 1 "${ML_START_TIMEOUT_SEC:-180}"); do
   curl -sf "http://localhost:${ML_BACKEND_PORT}/api/health" >/dev/null && break
   sleep 1
 done

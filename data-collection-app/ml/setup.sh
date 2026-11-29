@@ -26,6 +26,11 @@ echo "[setup] Python環境: OK"
 
 # 3. フロントエンドのnpmの依存を入れる
 (cd 1-Frontend && npm install)
+# ラズパイ(arm64)など、ロックファイルを作った PC と CPU が違うと、vite の部品が入らないことがある。動かなければ、入れ直す
+if ! (cd 1-Frontend && npx --no-install vite --version >/dev/null 2>&1); then
+  echo "[setup] vite が動かないので、npm の依存を入れ直します(この CPU 用の部品を入れるため)"
+  (cd 1-Frontend && rm -rf node_modules package-lock.json && npm install)
+fi
 echo "[setup] npmの依存: OK"
 
 # 4. データの有無を知らせる
