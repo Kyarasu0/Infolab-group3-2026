@@ -13,6 +13,9 @@
 
 set -euo pipefail
 
+# 管理者権限が無いラズパイでは、Node.js を ~/apps/node に置く(あれば、使う)
+[[ -d "$HOME/apps/node/bin" ]] && export PATH="$HOME/apps/node/bin:$PATH"
+
 # 1. 作業フォルダの確認
 cd "$(dirname "${BASH_SOURCE[0]}")"
 

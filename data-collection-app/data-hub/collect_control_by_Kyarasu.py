@@ -13,7 +13,6 @@ MacBook に触れず、合図のあと30秒、普段どおりに文章を打つ�
 import os
 import shlex
 import subprocess
-import sys
 import threading
 from pathlib import Path
 
@@ -27,7 +26,8 @@ def _enabled() -> bool:
 
 
 def _command(*args: str) -> list:
-    base = shlex.split(os.getenv("COLLECT_COMMAND", "")) or [sys.executable, "collect.py"]
+    # collect.py は、ラズパイの python3(numpy・smbus2 入り)で動かす。data-hub の仮想環境の python ではない
+    base = shlex.split(os.getenv("COLLECT_COMMAND", "")) or ["python3", "collect.py"]
     return [*base, *args]
 
 

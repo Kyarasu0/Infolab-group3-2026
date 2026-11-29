@@ -18,6 +18,9 @@
 
 set -euo pipefail
 
+# 管理者権限が無いラズパイでは、Node.js を ~/apps/node に置く(あれば、使う)
+[[ -d "$HOME/apps/node/bin" ]] && export PATH="$HOME/apps/node/bin:$PATH"
+
 # 1. 引数と、作業フォルダ・初回準備の確認
 MODE="${1:-train}"
 if [[ "$MODE" != "train" && "$MODE" != "predict" ]]; then
