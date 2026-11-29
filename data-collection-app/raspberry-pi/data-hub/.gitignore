@@ -1,0 +1,6 @@
+# DB(テストデータやアンケートの答えが入る)・仮想環境・キャッシュは、共有しない
+typing.db
+*.db
+.venv/
+__pycache__/
+export_*.zip

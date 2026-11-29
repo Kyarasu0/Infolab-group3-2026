@@ -1,4 +1,4 @@
-# machine-learning
+# ml-personal(個人用の機械学習)
 
 キーボード入力から、疲労・ストレスの度合いを推定する機械学習の置き場です。
 
@@ -13,7 +13,7 @@
 
 ## フォルダ構成
 ```text
-machine-learning/
+ml-personal/
 ├── data/                 # 取得データ(空)。形式は data/README.md
 ├── models/               # 1フォルダ1モデル。パラメータはJSONに切り出し(各パラメータの意味は models/README.md)
 │   ├── autoencoder/      #   autoencoder.py / autoencoder.json
@@ -62,14 +62,14 @@ SVMのサポートベクター数、クラスタ数が見られます(API: `GET 
 
 ## 起動
 ```bash
-machine-learning/setup.sh              # 初回だけ: Python環境(.venv)とnpmの依存を用意する(何度実行してもよい)
-machine-learning/start.sh              # 2回目以降: バックエンドとフロントをまとめて起動(学習モード)
-machine-learning/start.sh predict      # 予測モードで起動
+ml-personal/setup.sh              # 初回だけ: Python環境(.venv)とnpmの依存を用意する(何度実行してもよい)
+ml-personal/start.sh              # 2回目以降: バックエンドとフロントをまとめて起動(学習モード)
+ml-personal/start.sh predict      # 予測モードで起動
 ```
 - フロント: http://localhost:5173 / バックエンド: http://localhost:8000(`ML_BACKEND_PORT` で変えられる)。止めるときは Ctrl+C
 - 別々に起動するとき:
   ```bash
-  cd machine-learning
+  cd ml-personal
   PYTHONPATH=. .venv/bin/uvicorn server:app --app-dir 2-Backend --port 8000   # バックエンド
   cd 1-Frontend && npm run dev                                                 # フロント
   ```

@@ -1,4 +1,4 @@
-"""テスト共通の設定(machine-learning/ と 2-Backend/ をimportできるようにする)"""
+"""テスト共通の設定(ml-personal/ と 2-Backend/ をimportできるようにする)"""
 import sys
 from pathlib import Path
 
