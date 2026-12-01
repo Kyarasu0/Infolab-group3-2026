@@ -43,10 +43,10 @@ def judge_window_by_Kyarasu(row: dict) -> Optional[str]:
         return "計測データが少ない(samples)"
     if coverage is None or coverage < MIN_COVERAGE:
         return "計測できた時間が短い(coverage)"
+    if events is None or events < MIN_EVENTS:                 # 打鍵が少ないと、speed なども空欄になる。先に、原因のほうを伝える
+        return "ほとんど打っていない(休憩など)"
     if _num(row.get("speed")) is None:
         return "特徴量が空"
-    if events is None or events < MIN_EVENTS:
-        return "ほとんど打っていない(休憩など)"
     return None
 
 
