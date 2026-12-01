@@ -39,6 +39,12 @@ if [[ ! -d ml/.venv ]] || [[ "$ROLE" != "server" && ! -d data-hub/.venv ]]; then
   echo "[start] 初回の準備が済んでいません。先に data-collection-app/setup.sh を実行してください" >&2
   exit 1
 fi
+# data-hub の Python 環境が壊れていたら(フォルダを移動したときなど)、分かる案内を出して止める
+if [[ "$ROLE" != "server" ]] && ! data-hub/.venv/bin/pip --version >/dev/null 2>&1; then
+  echo "[start] data-hub の Python 環境(.venv)が動きません。フォルダを移動・コピーしたときに、起きます。" >&2
+  echo "        data-collection-app/setup.sh を、もう一度実行してください(自動で作り直します)" >&2
+  exit 1
+fi
 PIDS=()
 trap 'for pid in "${PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done' EXIT
 

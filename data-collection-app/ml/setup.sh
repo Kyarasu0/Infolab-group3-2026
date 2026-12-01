@@ -20,6 +20,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 # 2. Python環境(.venv)を作り、依存を入れる(torchはCPU版。数分かかります)
+# フォルダを移動・コピーすると、.venv の中の命令(uvicorn など)が、古い場所を指して、動かなくなる。壊れていたら、作り直す
+if [[ -d .venv ]] && ! .venv/bin/pip --version >/dev/null 2>&1; then
+  echo "[setup] Python 環境(.venv)が壊れているので、作り直します(フォルダを移動したときなどに、起きます)"
+  rm -rf .venv
+fi
 [[ -d .venv ]] || python3 -m venv .venv
 .venv/bin/pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 echo "[setup] Python環境: OK"
