@@ -38,6 +38,10 @@ fi
 if [[ "$ROLE" == "all" || "$ROLE" == "pi" ]]; then
   (
     cd data-hub
+    if [[ -d .venv ]] && ! .venv/bin/pip --version >/dev/null 2>&1; then     # フォルダを移動すると壊れる。作り直す
+      echo "[setup] data-hub の Python 環境(.venv)が壊れているので、作り直します"
+      rm -rf .venv
+    fi
     [[ -d .venv ]] || python3 -m venv .venv
     .venv/bin/pip install -q -r requirements.txt
   )

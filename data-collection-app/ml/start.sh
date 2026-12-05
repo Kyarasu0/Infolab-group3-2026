@@ -33,6 +33,12 @@ if [[ ! -d .venv || ! -d 1-Frontend/node_modules ]]; then
   echo "[start] 初回の準備が済んでいません。先に ml/setup.sh を実行してください" >&2
   exit 1
 fi
+# Python 環境が壊れていたら(フォルダを移動したときなど)、分かる案内を出して止める
+if ! .venv/bin/pip --version >/dev/null 2>&1; then
+  echo "[start] Python 環境(.venv)が動きません。フォルダを移動・コピーしたときに、起きます。" >&2
+  echo "        data-collection-app/setup.sh を、もう一度実行してください(自動で作り直します)" >&2
+  exit 1
+fi
 export ML_ROLE="${ML_ROLE:-personal}"
 if [[ "$ML_ROLE" == "global" ]]; then
   export ML_BACKEND_PORT="${ML_BACKEND_PORT:-8002}"
