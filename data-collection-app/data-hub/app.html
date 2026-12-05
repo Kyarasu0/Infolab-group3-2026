@@ -53,12 +53,18 @@ input[type=range] { width: 100%; }
 .calib-count { font-size: 56px; font-weight: bold; line-height: 1.1; margin: 6px 0; font-variant-numeric: tabular-nums; }
 .calib-msg { font-size: 14px; color: var(--sub); }
 .err { color: var(--warn); font-size: 14px; margin-top: 8px; }
+.modebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--sub);
+  border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-bottom: 12px; background: var(--card); }
+.modebar.predict { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+.modebar button { white-space: nowrap; flex-shrink: 0; border: none; background: none; color: inherit; text-decoration: underline; font-size: 13px; padding: 4px; cursor: pointer; }
 .hidden { display: none; }
 </style>
 </head>
 <body>
 <main>
   <h1>作業の記録</h1>
+  <!-- 学習モード / 予測モード（個人用ML のモード）。切り替えは実験する人が行う -->
+  <div id="modebar" class="modebar hidden"><span id="mode-text"></span><button id="btn-mode" type="button">切り替える</button></div>
   <div id="toast" class="toast hidden"></div>
 
   <!-- 利用者を選ぶ -->
@@ -449,8 +455,31 @@ $("btn-end-send").onclick = async () => {
 };
 $("btn-again").onclick = () => route();
 
+// 学習モード / 予測モード
+const MODE_TEXT = { train: "学習モード：データを集めています（通知は出ません）", predict: "予測モード：疲れやストレスを見つけたら、通知が届きます" };
+let currentMode = null;
+async function loadMode() {
+  try {
+    const m = await api("/api/v1/mode");
+    currentMode = m.mode;
+    if (!m.ml_reachable) { $("modebar").classList.add("hidden"); return; }   // ML を動かしていない PC では出さない
+    $("mode-text").textContent = MODE_TEXT[m.mode] || `モード：${m.mode}`;
+    $("modebar").classList.toggle("predict", m.mode === "predict");
+    $("modebar").classList.remove("hidden");
+  } catch (e) { $("modebar").classList.add("hidden"); }
+}
+$("btn-mode").onclick = async () => {
+  const next = currentMode === "predict" ? "train" : "predict";
+  const label = next === "predict" ? "予測モード（通知が届く）" : "学習モード（データを集めるだけ）";
+  if (!confirm(`${label}に切り替えますか？`)) return;
+  try { await api("/api/v1/mode", { method: "PUT", body: JSON.stringify({ mode: next }) }); }
+  catch (e) { alert(`切り替えられませんでした：${e.message}`); }
+  loadMode();
+};
+
 // 選択肢を読み込んで始める
 (async () => {
+  loadMode();
   const opt = await api("/api/v1/survey/options");
   chips($("tasks"), opt.task_types, false, (t) => st.task = t);
   chips($("reasons"), opt.reasons, true, (t, on) => on ? st.reasons.add(t) : st.reasons.delete(t));

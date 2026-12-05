@@ -22,8 +22,8 @@ import os
 import json
 import zlib
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
-from typing import Any, Literal, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Literal, Optional, Union
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -37,6 +37,7 @@ import breaks
 import collect_import
 import rest_control_by_Kyarasu  # 追加理由: 休憩中かの確認と、作業の再開の API を、サーバに載せるため
 import calibration  # 計測の準備の合図を、画面に出すため
+import predict_mode  # 学習モード / 予測モードの切り替えと、予測への送信
 import notifier
 import outcomes
 import survey
@@ -158,6 +159,7 @@ app.include_router(survey.router)          # 学習用アンケート（作業�
 app.include_router(collect_import.router)  # collect.py（中西）の出力の取り込み
 app.include_router(rest_control_by_Kyarasu.router)  # 追加理由: 画面の「作業を再開する」ボタンが呼ぶ API を、登録するため
 app.include_router(calibration.router)  # 計測の準備（キャリブレーション）の段階を、画面に返す
+app.include_router(predict_mode.router)  # 学習モード / 予測モードの切り替え
 
 
 @app.get("/app", response_class=HTMLResponse, include_in_schema=False)
@@ -648,12 +650,25 @@ def user_threshold(user_id: str, db: Session = Depends(get_db)):
     }
 
 
+AI_COOLDOWN_MIN = float(os.getenv("NOTIFY_AI_COOLDOWN_MIN", 20))   # AI からの通知の間隔（これより短い間隔の通知は出さない）
+STATE_MESSAGES = {
+    "fatigue": "疲れがたまっているようです。少し休憩しましょう。",
+    "stress": "ストレスがたまっているようです。少し手を止めて、休憩しましょう。",
+    "both": "疲れとストレスがたまっているようです。少し休憩しましょう。",
+}
+
+
 class NotifyIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user_id: str = Field(min_length=1, max_length=32)
-    message: Optional[str] = Field(default=None, max_length=1000, description="通知の文面（省略すると決まった文面）")
+    message: Optional[str] = Field(default=None, max_length=1000, description="通知の文面（省略すると、state に合った決まった文面）")
     fatigue: Optional[float] = Field(default=None, ge=0, le=1, description="推定した疲労度（記録用・任意）")
     stress: Optional[float] = Field(default=None, ge=0, le=1, description="推定したストレス度（記録用・任意）")
+    state: Optional[Literal["fatigue", "stress", "both"]] = Field(default=None, description="ML が判定した状態（/api/predict の state）")
+    subtype: Optional[Union[int, str]] = Field(default=None, description="ML が判定したサブタイプ（記録用・任意）")
+    session_id: Optional[int] = Field(default=None, description="予測に使った窓の作業の番号（/api/predict/windows で受け取ったもの）")
+    window_end: Optional[str] = Field(default=None, max_length=40, description="予測に使った窓の終わりの時刻（記録用・任意）")
+    force: bool = Field(default=False, description="true なら、作業中か・前の通知からの間隔を確かめずに出す（試験用）")
 
     @field_validator("user_id")
     @classmethod
@@ -661,12 +676,36 @@ class NotifyIn(BaseModel):
         return _lower(v)
 
 
+def _why_not_notify(db: Session, body: NotifyIn, now: datetime) -> Optional[str]:
+    """通知を出さない理由（出してよいなら None）"""
+    from db import WorkSession
+    active = db.scalars(select(WorkSession).where(WorkSession.user_id == body.user_id, WorkSession.status == "active")).first()
+    if active is None:
+        return "作業中ではありません"
+    if body.session_id is not None and body.session_id != active.id:
+        return "予測に使った作業は、もう終わっています"
+    if rest_control_by_Kyarasu.is_resting_by_Kyarasu(active.id):
+        return "休憩中です"
+    last = db.scalars(select(Notification).where(Notification.user_id == body.user_id, Notification.kind == "ai",
+                                                 Notification.status == "delivered")
+                      .order_by(Notification.delivered_at.desc())).first()
+    if last and last.delivered_at and now - last.delivered_at < timedelta(minutes=AI_COOLDOWN_MIN):
+        return f"前の通知から {AI_COOLDOWN_MIN:g} 分たっていません"
+    return None
+
+
 @app.post("/api/v1/notify")
 def notify_now(body: NotifyIn, db: Session = Depends(get_db)):
     """AI（川野）から、今すぐ通知を出す。通知の記録・リンク（休憩する／まだ大丈夫）・通知の効果の判定は、ほかの通知と同じ。
-    自動の通知を止めている（NOTIFY_ENABLED=0）ときも、このAPIからの通知は出る"""
+    自動の通知を止めている（NOTIFY_ENABLED=0）ときも、このAPIからの通知は出る。
+    ただし、作業中でない・休憩中・前の AI の通知から NOTIFY_AI_COOLDOWN_MIN 分（既定 20）たっていないときは出さず、
+    delivered: false と理由を返す（force: true なら、確かめずに出す）"""
     now = utcnow()
-    msg = body.message or "疲れがたまっているようです。少し休憩しましょう。"
+    reason = None if body.force else _why_not_notify(db, body, now)
+    if reason:
+        print(f"[notify] {body.user_id}: 通知を出しませんでした（{reason}）", flush=True)
+        return {"delivered": False, "reason": reason}
+    msg = body.message or STATE_MESSAGES.get(body.state or "fatigue")
     if body.fatigue is not None:
         msg += f"（推定した疲労度 {body.fatigue:.2f}）"
     n = Notification(user_id=body.user_id, kind="ai", status="delivered", fatigue=body.fatigue,
@@ -674,7 +713,7 @@ def notify_now(body: NotifyIn, db: Session = Depends(get_db)):
     db.add(n)
     db.commit()
     notifier.send(f"【{body.user_id}さん】{msg}", notifier.feedback_links(n))
-    return {"notification_id": n.id, "delivered_at_ms": dt_to_ms(n.delivered_at)}
+    return {"delivered": True, "notification_id": n.id, "delivered_at_ms": dt_to_ms(n.delivered_at)}
 
 
 @app.get("/feedback/{notification_id}/{response}", response_class=HTMLResponse)
