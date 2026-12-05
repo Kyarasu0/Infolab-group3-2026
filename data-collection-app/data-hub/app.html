@@ -45,6 +45,13 @@ details summary { cursor: pointer; color: var(--main); margin: 6px 0; }
 .tlx { margin: 10px 0; }
 .tlx label { font-size: 14px; display: flex; justify-content: space-between; }
 input[type=range] { width: 100%; }
+.calib { border: 2px solid var(--main); background: var(--soft); border-radius: 12px; padding: 16px; margin-bottom: 14px; text-align: center; }
+.calib.go { background: var(--main); color: var(--main-text); }
+.calib.go .calib-msg { color: var(--main-text); }
+.calib.warn { border-color: var(--warn); background: var(--warn-soft); }
+.calib-title { font-size: 20px; font-weight: bold; }
+.calib-count { font-size: 56px; font-weight: bold; line-height: 1.1; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.calib-msg { font-size: 14px; color: var(--sub); }
 .err { color: var(--warn); font-size: 14px; margin-top: 8px; }
 .hidden { display: none; }
 </style>
@@ -78,8 +85,6 @@ input[type=range] { width: 100%; }
       <div class="sub" id="who"></div>
       <h2>これからする作業</h2>
       <div id="tasks" class="row"></div>
-      <h2>予定の作業時間</h2>
-      <div id="planned" class="row"></div>
       <h2>今の疲労</h2>
       <div class="scale" data-key="s_fatigue"></div>
       <h2>今のストレス</h2>
@@ -99,6 +104,13 @@ input[type=range] { width: 100%; }
 
   <!-- 作業中 -->
   <section id="v-active" class="hidden">
+    <!-- 計測の準備（キャリブレーション）の合図。作業開始・再開のあと約40秒 -->
+    <div id="calib" class="calib hidden" aria-live="polite">
+      <div class="calib-title" id="calib-title"></div>
+      <div class="calib-count" id="calib-count"></div>
+      <div class="calib-msg" id="calib-msg"></div>
+      <button class="primary hidden" id="btn-recalib">準備をやり直す</button>
+    </div>
     <div id="break-banner" class="banner hidden">
       休憩を検出しました。今の状態を教えてください。
       <button class="primary" id="btn-break-banner">休憩時の質問に答える</button>
@@ -176,7 +188,7 @@ const KSS = ["1：非常にはっきり目覚めている", "2：とてもはっ
   "7：眠いが、起きているのに努力はいらない", "8：眠く、起きているのに少し努力がいる", "9：とても眠く、眠気と戦っている"];
 const TLX = { mental: "頭の負担（考える・覚える）", physical: "体の負担", temporal: "時間に追われた感じ",
   performance: "出来ばえ（0：うまくできた〜10：できなかった）", effort: "努力した度合い", frustration: "いらいら・不満" };
-const st = { user: null, session: null, values: {}, task: null, planned: null, reasons: new Set(), endTarget: null, timer: null, poll: null,
+const st = { user: null, session: null, values: {}, task: null, reasons: new Set(), endTarget: null, timer: null, poll: null,
   notif: (() => { const v = new URLSearchParams(location.search).get("notification"); return v && /^\d+$/.test(v) ? +v : null; })() };
 function clearNotif() { st.notif = null; $("notif-note").classList.add("hidden"); history.replaceState(null, "", "/app"); }
 const $ = (id) => document.getElementById(id);
@@ -277,7 +289,7 @@ async function route() {
 
 // 作業開始
 function openStart() {
-  st.task = null; st.planned = null; resetScales("s_");
+  st.task = null; resetScales("s_");
   show("start");
 }
 $("btn-start").onclick = async () => {
@@ -285,7 +297,7 @@ $("btn-start").onclick = async () => {
   if (!st.task || !st.values.s_fatigue || !st.values.s_stress) { $("err-start").textContent = "作業の種類・疲労・ストレスを選んでください"; return; }
   try {
     st.session = await api("/api/v1/sessions", { method: "POST", body: JSON.stringify({
-      user_id: st.user.user_id, task_type: st.task, planned: st.planned,
+      user_id: st.user.user_id, task_type: st.task,
       fatigue: st.values.s_fatigue, stress: st.values.s_stress,
       sleepiness: $("s_kss").value ? +$("s_kss").value : null,
       sleep_hours: $("s_sleep").value !== "" ? +$("s_sleep").value : null }) });
@@ -316,7 +328,66 @@ function startActive() {
     } catch (e) {}
   };
   check(); st.poll = setInterval(check, 20000);
+  watchCalib();   // 画面を開き直したときも、準備の途中なら合図を出す
 }
+
+// ---- 計測の準備（キャリブレーション）の合図 ----
+// 作業開始・再開のあと、collect.py が「静止5秒」と「タイピング30秒」で基準を決める。その合図を画面に出す
+function watchCalib() {
+  clearInterval(st.calibPoll);
+  refreshCalib();
+  st.calibPoll = setInterval(refreshCalib, 1000);
+}
+async function refreshCalib() {
+  if (!st.user) return;
+  let c;
+  try { c = await api(`/api/v1/users/${st.user.user_id}/calibration`); } catch (e) { return; }
+  renderCalib(c);
+  const done = c.phase === "none" || c.phase === "low" || c.phase === "error" || (c.phase === "ok" && c.elapsed_sec > 10);
+  if (done) clearInterval(st.calibPoll);
+}
+function renderCalib(c) {
+  const box = $("calib"), d = c.durations || { quiet: 5, countdown: 3, typing: 30 };
+  const left = (sec) => Math.max(0, Math.ceil(sec - (c.elapsed_sec || 0)));
+  let title = "", count = "", msg = "", mode = "", retry = false;
+  if (c.phase === "preparing") {
+    title = "計測の準備中"; msg = "MacBook とセンサに触れずに、そのまま待ってください";
+  } else if (c.phase === "quiet") {
+    title = "触れないでください"; count = Math.max(1, left(d.countdown + d.quiet));
+    msg = "MacBook とセンサから手を離して待ってください（静かな状態を測っています）";
+  } else if (c.phase === "typing_soon") {
+    title = "まもなくタイピング"; count = Math.max(1, left(d.countdown));
+    msg = "テキストエディットなどをクリックして、文字を打てるようにしてください";
+  } else if (c.phase === "typing" && left(d.typing) > 0) {
+    mode = "go"; title = "打ってください"; count = `${left(d.typing)}秒`;
+    msg = "普段どおりの速さで、文章を打ち続けてください（日本語でも英語でもよい）";
+  } else if (c.phase === "typing" || c.phase === "analyzing") {
+    title = "手を止めてください"; msg = "基準を計算しています…";
+  } else if (c.phase === "ok" && c.elapsed_sec <= 10) {
+    title = "準備ができました"; msg = "普段どおり作業してください" + (c.events ? `（基準の打鍵 ${c.events} 回）` : "");
+    if (c.warning) msg += `。${c.warning}`;
+  } else if (c.phase === "low") {
+    mode = "warn"; retry = true; title = "もう一度、準備をしてください";
+    msg = `30秒の間の打鍵が ${c.events ?? "?"} 回と少なく、ノイズ除去の一部が使えません。「準備をやり直す」を押し、合図のあと30秒しっかり打ってください`;
+  } else if (c.phase === "error") {
+    mode = "warn"; title = "計測を始められませんでした";
+    msg = (c.detail || "") + "　センサの配線を確かめて、作業終了から始め直してください";
+  }
+  box.classList.toggle("hidden", !title || !$("rest-box").classList.contains("hidden"));
+  box.classList.toggle("go", mode === "go");
+  box.classList.toggle("warn", mode === "warn");
+  $("calib-title").textContent = title;
+  $("calib-count").textContent = count;
+  $("calib-count").classList.toggle("hidden", count === "");
+  $("calib-msg").textContent = msg;
+  $("btn-recalib").classList.toggle("hidden", !retry);
+}
+$("btn-recalib").onclick = async () => {
+  try {
+    await api(`/api/v1/sessions/${st.session.id}/recalibrate`, { method: "POST" });
+    watchCalib();
+  } catch (e) { toast(e.message); }
+};
 $("btn-break").onclick = () => { resetScales("b_"); show("break"); };
 $("btn-break-banner").onclick = $("btn-break").onclick;
 $("btn-break-cancel").onclick = () => { clearNotif(); show("active"); };
@@ -346,7 +417,7 @@ $("btn-resume").onclick = async () => {
   try {
     await api(`/api/v1/sessions/${st.session.id}/resume`, { method: "POST" });
     await refreshRest_by_Kyarasu();
-    toast("作業を再開します。計測の準備のため、5秒は触れず、合図のあと30秒、文章を打ってください。");
+    watchCalib();   // 追加理由(林): 再開のあとの準備の合図も、画面に出すため
   } catch (e) { toast(e.message); }
 };
 
@@ -382,7 +453,6 @@ $("btn-again").onclick = () => route();
 (async () => {
   const opt = await api("/api/v1/survey/options");
   chips($("tasks"), opt.task_types, false, (t) => st.task = t);
-  chips($("planned"), opt.planned, false, (t) => st.planned = t);
   chips($("reasons"), opt.reasons, true, (t, on) => on ? st.reasons.add(t) : st.reasons.delete(t));
   const saved = recall("survey_user");
   if (saved) { try { st.user = JSON.parse(saved); } catch (e) {} }

@@ -36,6 +36,7 @@ import aggregator
 import breaks
 import collect_import
 import rest_control_by_Kyarasu  # 追加理由: 休憩中かの確認と、作業の再開の API を、サーバに載せるため
+import calibration  # 計測の準備の合図を、画面に出すため
 import notifier
 import outcomes
 import survey
@@ -156,6 +157,7 @@ app = FastAPI(title="Typing Vibration Backend", version="0.10.0", lifespan=lifes
 app.include_router(survey.router)          # 学習用アンケート（作業の記録）の API
 app.include_router(collect_import.router)  # collect.py（中西）の出力の取り込み
 app.include_router(rest_control_by_Kyarasu.router)  # 追加理由: 画面の「作業を再開する」ボタンが呼ぶ API を、登録するため
+app.include_router(calibration.router)  # 計測の準備（キャリブレーション）の段階を、画面に返す
 
 
 @app.get("/app", response_class=HTMLResponse, include_in_schema=False)
