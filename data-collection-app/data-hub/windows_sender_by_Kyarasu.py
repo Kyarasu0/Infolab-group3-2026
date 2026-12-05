@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 import ml_forward_by_Kyarasu as ml_forward
+import predict_mode  # 追加理由(林): 予測モードのとき、届いた窓を予測にも送るため
 
 COLLECT_DATA_DIR = Path(os.environ.get("COLLECT_DATA_DIR", Path(__file__).resolve().parents[1] / "collect" / "data"))
 STATE_FILE = Path(os.environ.get("SENDER_STATE_FILE", Path(__file__).with_name("sender_state_by_Kyarasu.json")))
@@ -126,6 +127,11 @@ def send_new_windows_by_Kyarasu(user_id: str, import_to_hub=_import_to_hub) -> d
             for row in send:
                 handled[row["window_start"]] = "sent"
         STATE_FILE.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    if send:                                                  # 追加理由(林): 予測モードなら、予測にも送る(失敗しても、学習用の送信は止めない)
+        try:
+            predict_mode.send_for_prediction(user_id, [_with_numbers(r) for r in send])
+        except Exception as error:
+            print(f"[predict] {user_id}: 失敗: {error}", flush=True)
     if send or skipped:
         print(f"[sender] {user_id}: 送った {len(send)} 件 / 送らなかった {skipped}", flush=True)
     return {"sent": len(send), "skipped": skipped}

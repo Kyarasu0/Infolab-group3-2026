@@ -30,7 +30,7 @@ import collect_import
 import ml_forward_by_Kyarasu      # 追加理由: 作業と答えを、個人用ML へ送るため
 import notifier
 import rest_control_by_Kyarasu    # 追加理由: 休憩のあいだ計測を止め、再開ボタンで始め直すため
-from db import (Break, Notification, NotificationOutcome, SessionLocal, SurveyResponse, TypingWindow, User,
+from db import (Break, CollectWindow, Notification, NotificationOutcome, SessionLocal, SurveyResponse, TypingWindow, User,
                 WorkSession, utcnow)
 
 AUTO_END_MIN = float(os.getenv("SURVEY_AUTO_END_MIN", 30))
@@ -337,17 +337,56 @@ def training_summary(db: Session = Depends(get_db)):
 
 
 # ---------------- 押し忘れ（判断のループから呼ばれる） ----------------
+COLLECT_MIN_EVENTS = 10   # collect の5分の窓で「打っていた」とみなす打鍵の数（windows_sender の WINDOW_MIN_EVENTS と同じ）
+
+
+def _collect_started_at(user_id: str) -> Optional[datetime]:
+    """collect.py を最後に始めた（作業開始・再開・やり直し）時刻。UTC。分からなければ None"""
+    import json
+    path = collect_control_by_Kyarasu.COLLECT_DIR / ".collect_state.json"
+    try:
+        st = json.loads(path.read_text(encoding="utf-8"))
+        if st.get("name") != user_id or not st.get("started"):
+            return None
+        return datetime.fromisoformat(st["started"]).astimezone(timezone.utc).replace(tzinfo=None)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def last_activity(db: Session, s: WorkSession) -> datetime:
+    """
+    作業中に、最後に「作業していた」と分かる時刻（UTC）。
+    次のうち、一番新しいもの：
+      ・作業の開始、休憩時の答え、計測を（再び）始めた時刻
+      ・raw_sender.py の10秒ごとの集計値で、打っていた10秒の終わり
+      ・collect.py の5分の窓で、打鍵が COLLECT_MIN_EVENTS 回以上あった窓の終わり
+    以前は raw_sender.py の集計値だけを見ていたため、collect.py で計測していると集計値が来ず、
+    作業開始から AUTO_END_MIN 分で必ず自動終了していた（計測も止まっていた）。
+    """
+    times = [s.started_at]
+    typing = [w for w in db.scalars(select(TypingWindow).where(TypingWindow.user_id == s.user_id,
+                                                                 TypingWindow.started_at >= s.started_at)).all()]
+    times += [w.started_at + timedelta(seconds=w.duration_sec) for w in typing if notifier.is_typing(w)]
+    collect = db.scalars(select(CollectWindow).where(
+        CollectWindow.user_id == s.user_id, CollectWindow.window_end > s.started_at)).all()
+    times += [w.window_end for w in collect if (w.n_events or 0) >= COLLECT_MIN_EVENTS]
+    times += db.scalars(select(SurveyResponse.answered_at).where(SurveyResponse.session_id == s.id)).all()
+    started = _collect_started_at(s.user_id)
+    if started and started >= s.started_at:
+        times.append(started)
+    return max(times)
+
+
 def auto_close(db: Session, now: Optional[datetime] = None) -> list[str]:
-    """作業中のまま AUTO_END_MIN 分打鍵がなければ、最後に打っていた時刻で終了扱いにする"""
+    """作業中のまま AUTO_END_MIN 分打鍵がなければ、最後に作業していた時刻で終了扱いにする。
+    休憩中（計測を止めている）は、終了にしない"""
     now = now or utcnow()
     logs = []
     closed = []   # 追加理由: 押し忘れで自動終了した作業にも、計測の停止と ML への通知をするため
     for s in db.scalars(select(WorkSession).where(WorkSession.status == "active")).all():
-        wins = db.scalars(select(TypingWindow).where(TypingWindow.user_id == s.user_id,
-                                                     TypingWindow.started_at >= s.started_at)
-                          .order_by(TypingWindow.started_at.desc())).all()
-        last = next((w.started_at + timedelta(seconds=w.duration_sec) for w in wins if notifier.is_typing(w)), None)
-        last = last or s.started_at
+        if rest_control_by_Kyarasu.is_resting_by_Kyarasu(s.id):
+            continue
+        last = last_activity(db, s)
         if now - last > timedelta(minutes=AUTO_END_MIN):
             s.ended_at, s.status, s.end_reason = last, "ended", "auto_idle"
             logs.append(f"作業#{s.id}（{s.user_id}）を自動で終了扱いにした（{AUTO_END_MIN:g}分打鍵なし）")

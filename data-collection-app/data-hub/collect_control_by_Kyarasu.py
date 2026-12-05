@@ -17,6 +17,7 @@ import threading
 from pathlib import Path
 
 import windows_sender_by_Kyarasu as sender
+import calibration   # 追加理由(林): 計測の準備の合図(触れない・30秒打つ)を、アンケートの画面に出すため
 
 COLLECT_DIR = Path(os.environ.get("COLLECT_DIR", Path(__file__).resolve().parents[1] / "collect"))
 # センシングアプリ(sensing_application/)の場所。センサは同時に1つのプログラムしか読めないので、計測の前に止める
@@ -50,19 +51,25 @@ def _start(user_id: str) -> None:
     try:
         _stop_sensing_app()                                   # 追加理由: センサの取り合いで、どちらのデータも壊れないようにするため
         COLLECT_DIR.mkdir(parents=True, exist_ok=True)
-        log = open(COLLECT_DIR / "start_by_Kyarasu.log", "a", encoding="utf-8")
-        subprocess.Popen(_command("start", "--name", user_id, "--mac", os.getenv("COLLECT_MAC", "")), cwd=COLLECT_DIR,
-                         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        log_path = COLLECT_DIR / "start_by_Kyarasu.log"
+        offset = log_path.stat().st_size if log_path.exists() else 0   # 追加理由(林): 今回の起動で書かれた分だけを読むため
+        log = open(log_path, "a", encoding="utf-8")
+        proc = subprocess.Popen(_command("start", "--name", user_id, "--mac", os.getenv("COLLECT_MAC", "")), cwd=COLLECT_DIR,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+                                env={**os.environ, "PYTHONUNBUFFERED": "1"})   # 追加理由(林): 合図の行が、すぐログに出るようにするため
+        calibration.watch(user_id, log_path, offset, proc)                  # 追加理由(林): ログから準備の段階を読み取って、画面に出すため
         sender.start_sender_by_Kyarasu(user_id)
         print(f"[collect] {user_id}: 計測を始めました(準備に約40秒かかります)", flush=True)
     except Exception as error:                                # 計測が始められなくても、アンケートの動作は止めない
         print(f"[collect] {user_id}: 計測を始められませんでした: {error}", flush=True)
+        calibration.mark_error(user_id, f"計測を始められませんでした: {error}")   # 追加理由(林): 画面にも知らせるため
 
 
 def start_collect_by_Kyarasu(user_id: str) -> bool:
     """計測を始める(作業の開始と、休憩からの再開で使う。すぐ返る)"""
     if not _enabled():
         return False
+    calibration.mark_preparing(user_id)   # 追加理由(林): 前回の準備の結果が、画面に残らないようにするため
     threading.Thread(target=_start, args=(user_id,), daemon=True, name=f"start-{user_id}").start()
     return True
 
