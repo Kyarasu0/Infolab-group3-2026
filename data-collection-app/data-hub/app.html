@@ -376,8 +376,8 @@ function renderCalib(c) {
     mode = "warn"; retry = true; title = "もう一度、準備をしてください";
     msg = `30秒の間の打鍵が ${c.events ?? "?"} 回と少なく、ノイズ除去の一部が使えません。「準備をやり直す」を押し、合図のあと30秒しっかり打ってください`;
   } else if (c.phase === "error") {
-    mode = "warn"; title = "計測を始められませんでした";
-    msg = (c.detail || "") + "　センサの配線を確かめて、作業終了から始め直してください";
+    mode = "warn"; retry = true; title = "計測を始められませんでした";
+    msg = (c.detail || "") + "　「準備をやり直す」を押してください。何度も出るときは、センサの配線を確かめてください";
   }
   box.classList.toggle("hidden", !title || !$("rest-box").classList.contains("hidden"));
   box.classList.toggle("go", mode === "go");

@@ -89,8 +89,8 @@ def apply_line(user_id: str, line: str) -> Optional[str]:
         _set(user_id, "ok", events=_number_before(line, "打鍵"))
     elif "しか検出できなかった" in line:
         _set(user_id, "low", events=_number_before(line, "打鍵が"))
-    elif "すでに計測中です" in line:
-        _set(user_id, "ok")
+    elif "すでに計測中です" in line:                # 前の計測が残っていて、準備をしなかった（このままでは、準備の結果が古い）
+        mark_error(user_id, "前の計測が止まりきっていませんでした。「準備をやり直す」を押してください")
     elif "センサが見つかりません" in line or "計測の起動に失敗" in line or "Traceback" in line:
         mark_error(user_id, line.strip())
     elif "計測を始めました" in line:

@@ -10,11 +10,14 @@ MacBook に触れず、合図のあと30秒、普段どおりに文章を打つ�
 環境変数: COLLECT_DIR(collect.py のフォルダ)、COLLECT_COMMAND(起動の命令。既定は python collect.py)、COLLECT_MAC(機種名)
 """
 
+import json  # 追加理由(林): 計測の状態ファイルを読むため
 import os
 import shlex
+import signal  # 追加理由(林): 準備の途中の collect.py start を止めるため
 import subprocess
 import threading
 from pathlib import Path
+from typing import Optional
 
 import windows_sender_by_Kyarasu as sender
 import calibration   # 追加理由(林): 計測の準備の合図(触れない・30秒打つ)を、アンケートの画面に出すため
@@ -35,6 +38,26 @@ def _command(*args: str) -> list:
 
 
 _stopping: dict = {}                                          # 止めている最中のスレッド(休憩のあとの再開が、早すぎたときのため)
+_starting: dict = {}                                          # 追加理由(林): 準備(約40秒)の途中の collect.py start。途中で作業終了したとき、止めるため
+
+
+def _collect_pid() -> Optional[int]:
+    """追加理由(林): 裏で動いている計測(collect.py run)のプロセス番号。動いていなければ None"""
+    try:
+        pid = json.loads((COLLECT_DIR / ".collect_state.json").read_text(encoding="utf-8")).get("pid")
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def _make_sure_stopped(user_id: str) -> None:
+    """追加理由(林): 前の計測が残っていたら、止まるまで待つ(残っていると、新しい準備をせずに「すでに計測中」で終わるため)"""
+    for _ in range(3):
+        if _collect_pid() is None:
+            return
+        print(f"[collect] {user_id}: 前の計測が残っていたので、止めます", flush=True)
+        subprocess.run(_command("stop"), cwd=COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
 
 
 def _stop_sensing_app() -> None:
@@ -50,6 +73,7 @@ def _start(user_id: str) -> None:
         pending.join(timeout=70)
     try:
         _stop_sensing_app()                                   # 追加理由: センサの取り合いで、どちらのデータも壊れないようにするため
+        _make_sure_stopped(user_id)                           # 追加理由(林): 前の計測が止まりきっていないと、準備が飛ばされるため
         COLLECT_DIR.mkdir(parents=True, exist_ok=True)
         log_path = COLLECT_DIR / "start_by_Kyarasu.log"
         offset = log_path.stat().st_size if log_path.exists() else 0   # 追加理由(林): 今回の起動で書かれた分だけを読むため
@@ -57,6 +81,7 @@ def _start(user_id: str) -> None:
         proc = subprocess.Popen(_command("start", "--name", user_id, "--mac", os.getenv("COLLECT_MAC", "")), cwd=COLLECT_DIR,
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
                                 env={**os.environ, "PYTHONUNBUFFERED": "1"})   # 追加理由(林): 合図の行が、すぐログに出るようにするため
+        _starting[user_id] = proc                                           # 追加理由(林): 準備の途中で止めるときのため
         calibration.watch(user_id, log_path, offset, proc)                  # 追加理由(林): ログから準備の段階を読み取って、画面に出すため
         sender.start_sender_by_Kyarasu(user_id)
         print(f"[collect] {user_id}: 計測を始めました(準備に約40秒かかります)", flush=True)
@@ -75,6 +100,14 @@ def start_collect_by_Kyarasu(user_id: str) -> bool:
 
 
 def _stop(user_id: str) -> None:
+    starting = _starting.pop(user_id, None)                   # 追加理由(林): 準備の途中なら、準備ごと止める(止めないと、あとで計測が勝手に始まるため)
+    if starting is not None and starting.poll() is None:
+        try:
+            os.killpg(starting.pid, signal.SIGTERM)
+            starting.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        calibration.mark_error(user_id, "準備の途中で止めました")
     try:
         subprocess.run(_command("stop"), cwd=COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
     except Exception as error:
