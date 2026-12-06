@@ -22,3 +22,9 @@
 | `answers` | 開始・休憩・終了の答え(疲労・ストレス1〜5、眠気など)。同じ答えは1件だけ |
 
 個人用の学習は、`user_id` で絞って使います。全体用は、絞らずに全員分を使います。
+
+## データセット(`data-version<N>/`)
+特徴量の組み合わせごとに、人ごとの `.db` を `data-version<N>/` にまとめます(`ml_<名前>.db`。git では管理しません)。
+- `data-version1/`: `ml_hayashi.db`・`ml_nakanishi.db`・`ml_kyarasu.db`(特徴量は `processes/process_settings.json` の `feature_keys`)
+- 特徴量を変えたデータ(例: 寿司打の結果を足す)は、`data-version2/` 以降に置く
+- シナリオから、どのデータセットを使うか指定する仕組みは、これから作る。それまでは、今までどおり `ml.db` / `ml-global.db`(`ML_DATA_DB`)を使う

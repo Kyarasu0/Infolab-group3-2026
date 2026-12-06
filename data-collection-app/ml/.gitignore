@@ -8,6 +8,7 @@ experiments/records/*
 
 # 取り込んだデータ(窓・作業・答え)の SQLite
 data/*.db
+data/data-version*/*.db
 
 # 試験用のデータ複製ツール(tools/multiply_windows.py)が作るもの
 artifacts-test/

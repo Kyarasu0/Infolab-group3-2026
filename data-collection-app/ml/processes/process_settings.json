@@ -1,7 +1,8 @@
 {
-  "feature_keys": ["n_events", "speed", "speed_cv", "strength_median_g", "strength_cv", "strength_top10_g",
+  "feature_keys": ["n_events", "speed", "speed_cv", "strength_median_g", "strength_cv",
                    "interrupt_rate_per_min", "activity_ratio", "centroid_median_hz", "coverage"],
   "max_missing_features": 3,
+  "min_events": 10,
   "high_score": 4,
   "front_normal_ratio": 0.8,
   "answers_as_svm_input": true,

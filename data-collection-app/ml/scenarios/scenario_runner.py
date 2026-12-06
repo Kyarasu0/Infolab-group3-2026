@@ -1,4 +1,4 @@
-"""シナリオJSONの順番どおりにモデルをつなぎ、学習・予測・評価を行う"""
+"""シナリオの順番どおりにモデルをつなぎ、学習・予測・評価を行う"""
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +13,7 @@ from scenarios.scenario_loader import merge_parameters, validate_scenario
 from scenarios.training_data import TrainingData
 
 NORMAL_STATE = "normal"
+DEFAULT_MAX_MISSING_FEATURES = 3   # 予測のとき、1サンプルで埋めてよい欠損の数(学習側の max_missing_features と同じ)
 
 
 class ScenarioRunner:
@@ -26,6 +27,8 @@ class ScenarioRunner:
         self.clusterings = {}   # 状態ラベルごとのクラスタリング
         self.input_dim = None   # 学習時の入力の列数(問題データ+答え。予測時の検査に使う)
         self.feature_dim = None  # そのうち、先頭の「問題データ」の列数(残りは答えのスコア。AE は問題データだけを見る)
+        self.column_medians = None   # 学習データの列ごとの中央値(予測時の欠損を埋める。古いモデルには無い)
+        self.max_missing_features = DEFAULT_MAX_MISSING_FEATURES
 
     def fit(self, data: TrainingData, on_epoch=None) -> dict:
         # 1. 入力次元をそろえて記録する(通常データとラベル付きデータで同じ次元)
@@ -33,6 +36,7 @@ class ScenarioRunner:
             raise ValueError("通常データとラベル付きデータで、特徴量の数が違います")
         self.input_dim = int(data.labeled_x.shape[1])
         self.feature_dim = int(data.feature_dim) if data.feature_dim else self.input_dim
+        self.column_medians = np.median(np.vstack([data.normal_x, data.labeled_x]), axis=0).tolist()
 
         # 2. パイプラインの順に、各モデルを学習する
         for stage in self.scenario["pipeline"]:
@@ -53,8 +57,8 @@ class ScenarioRunner:
         return {"autoencoder_loss": loss_history}
 
     def predict(self, x) -> list:
-        # 1. 学習時と同じ入力次元か確認する
-        x = as_2d_array(x)
+        # 1. 欠損(null)を学習時の中央値で埋め、学習時と同じ入力次元か確認する
+        x = self._fill_missing(as_2d_array(x, allow_missing=True))
         if self.input_dim is not None and x.shape[1] != self.input_dim:
             if self.feature_dim and x.shape[1] == self.feature_dim:
                 raise ValueError("このモデルは、答え(labels)の疲労・ストレスのスコアも入力にします。"
@@ -135,7 +139,9 @@ class ScenarioRunner:
         # 1. シナリオと、学習済みの各モデルを保存する
         directory = Path(directory)
         save_json(self.scenario, directory / "scenario.json")
-        save_json({"input_dim": self.input_dim, "feature_dim": self.feature_dim}, directory / "runner_meta.json")
+        save_json({"input_dim": self.input_dim, "feature_dim": self.feature_dim,
+                   "column_medians": self.column_medians, "max_missing_features": self.max_missing_features},
+                  directory / "runner_meta.json")
         save_json(self.describe_architecture(), directory / "architecture.json")
         if self.autoencoder:
             self.autoencoder.save(directory / "autoencoder")
@@ -152,6 +158,8 @@ class ScenarioRunner:
         meta = load_json(directory / "runner_meta.json")
         runner.input_dim = meta["input_dim"]
         runner.feature_dim = meta.get("feature_dim", meta["input_dim"])
+        runner.column_medians = meta.get("column_medians")
+        runner.max_missing_features = meta.get("max_missing_features", DEFAULT_MAX_MISSING_FEATURES)
         if (directory / "autoencoder").exists():
             runner.autoencoder = Autoencoder.load(directory / "autoencoder")
         if (directory / "svm.joblib").exists():
@@ -159,6 +167,24 @@ class ScenarioRunner:
         for path in sorted((directory / "clustering").glob("*.joblib")):
             runner.clusterings[path.stem] = ClusteringModel.load(path)
         return runner
+
+    def _fill_missing(self, x: np.ndarray) -> np.ndarray:
+        """欠損(NaN)を、学習時の列ごとの中央値で埋める。埋められないときは、エラーにする"""
+        # 1. 欠損が無ければ、そのまま返す
+        missing = np.isnan(x)
+        if not missing.any():
+            return x
+
+        # 2. 次元の確認(次元が違うと、どの列の欠損か分からない)と、埋める材料の確認をする
+        if self.input_dim is not None and x.shape[1] != self.input_dim:
+            return x
+        if self.column_medians is None:
+            raise ValueError("このモデルには、欠損を埋める中央値が保存されていません。欠損のない入力を渡すか、再学習してください")
+
+        # 3. 欠損が多すぎるサンプルは断り、残りを中央値で埋める
+        if (missing.sum(axis=1) > self.max_missing_features).any():
+            raise ValueError(f"欠損(null)が{self.max_missing_features}個を超えるサンプルがあります")
+        return np.where(missing, np.asarray(self.column_medians), x)
 
     def autoencoder_input(self, x):
         """AE が見る部分(先頭の「問題データ」の列だけ)"""
