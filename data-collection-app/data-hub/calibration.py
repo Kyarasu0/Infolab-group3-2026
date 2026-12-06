@@ -23,6 +23,7 @@ collect.py start は、計測を始める前に「静止5秒」と「普段ど�
 import os
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -36,6 +37,7 @@ COUNTDOWN_SEC = 3      # 合図の前の 3… 2… 1…
 TYPING_SEC = 30        # collect.py の calib_typing_sec
 WATCH_LIMIT_SEC = 240  # これより長くログに変化がなければ、見張るのをやめる
 FINAL = ("ok", "low", "error")
+IN_PROGRESS_LIMIT_SEC = 300  # 準備は約40秒。これより長く途中のままなら、止まったとみなす
 
 router = APIRouter()
 _lock = threading.Lock()
@@ -135,6 +137,19 @@ def watch(user_id: str, log_path: Path, offset: int, proc=None) -> None:
     """collect.py start を起動した直後に呼ぶ（裏で見張る）"""
     threading.Thread(target=_watch, args=(user_id, Path(log_path), offset, proc),
                      daemon=True, name=f"calib-{user_id}").start()
+
+
+def last_seen(user_id: str) -> Optional[datetime]:
+    """準備（キャリブレーション）から分かる、最後に人がいた時刻（UTC）。作業の自動終了の判定に使う。
+    準備の途中なら「今」（休憩から再開した直後は、計測の開始時刻がまだ記録されていないため）。
+    ただし、途中のまま IN_PROGRESS_LIMIT_SEC を過ぎたら、止まったとみなして、その段階に入った時刻を返す"""
+    cur = _status.get(user_id)
+    if cur is None:
+        return None
+    since = cur["since"]
+    if cur["phase"] not in FINAL and time.time() - since < IN_PROGRESS_LIMIT_SEC:
+        since = time.time()
+    return datetime.fromtimestamp(since, timezone.utc).replace(tzinfo=None)
 
 
 def status(user_id: str) -> dict:
