@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from models.common import load_json
-from scenarios.scenario_markdown_parser import parse_scenario_markdown
+from scenarios.scenario_markdown_parser import LABEL_COLUMNS, parse_scenario_markdown
 from scenarios.feature_sets import AUTOENCODER_FEATURE_NAMES, FEATURE_NAMES
 
 SCENARIOS_DIR = Path(__file__).parent
@@ -26,6 +26,11 @@ def load_scenario(name: str) -> dict:
     scenario["name"] = name
     validate_scenario(scenario)
     return scenario
+
+
+def uses_answers(scenario: dict) -> bool:
+    """features に答えの列(fatigue_point・stress_point)を書いているか。書いていれば、予測のときも答えが要る(検知では使えない)"""
+    return any(column in stage.get("io", {}).get("features", []) for stage in scenario["pipeline"] for column in LABEL_COLUMNS)
 
 
 def merge_parameters(scenario: dict) -> dict:

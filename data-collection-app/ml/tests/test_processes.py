@@ -36,7 +36,7 @@ def env(tmp_path, monkeypatch):
     # 学習を速くするため、AE のエポック数を減らした設定にする
     selection_layer = process_loader.load_process("01_selection_layer")
     original = selection_layer.load_settings()
-    fast = {**original, "scenario_overrides": {"autoencoder": {"epochs": 20}}}
+    fast = {**original, "answers_as_svm_input": True, "scenario_overrides": {"autoencoder": {"epochs": 20}}}
     monkeypatch.setattr(selection_layer, "load_settings", lambda: fast)
     yield fast
     process_loader.reset_orchestrator()
@@ -148,7 +148,7 @@ def test_作業終了を見つけたら_選定_学習_予測の判定まで動�
     assert run["learning"]["training"]["scenario"] == "01-decoded-to-svm"
     assert (backend_settings.ARTIFACTS_DIR / "01-decoded-to-svm" / "scenario.json").exists()
     assert backend_settings.TRAINING_DATA_PATH.exists()
-    assert run["prediction"]["can_predict"] is False                      # 答えを入力にしているので、まだ予測には切り替えられない
+    assert run["prediction"]["can_predict"] is True                       # シナリオは答えを入力にしておらず、窓の数も足りている
     assert orchestrator.tick() is None                                    # 学習済みの作業では、もう動かない
     # force なら、もう一度動く(同じ条件の評価は、記録があるので、やり直さない)
     again = orchestrator.tick(force=True)

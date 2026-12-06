@@ -71,3 +71,12 @@ def test_個人学習は別の場所に保存し_全体学習は検知用の場�
     assert _wait(client)["state"] == "finished"
     assert (artifacts / "04-raw-svm-baseline" / "scenario.json").exists()
     assert client.get("/api/detection").json()["trained"] is False   # 既定の検知シナリオは、別のもの
+
+
+def test_答えを入力に使うシナリオは_検知に選べない(client, monkeypatch, tmp_path):
+    from scenarios import scenario_loader
+    monkeypatch.setattr(scenario_loader, "SCENARIOS_DIR", tmp_path)
+    (tmp_path / "with-answers.md").write_text(
+        "# t\n\n## パイプライン\n1. SVM[input | features: features, fatigue_point, labels: stress_point]\n", encoding="utf-8")
+    response = client.put("/api/detection", json={"scenario": "with-answers"})
+    assert response.status_code == 422 and "検知モードでは使えません" in response.json()["detail"]

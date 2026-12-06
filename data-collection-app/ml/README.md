@@ -55,8 +55,9 @@ AEで圧縮した潜在ベクトルをSVMに入れ、その後サブタイプを
 - `[input | features: ..., labels: ...]`: そのモデルに入れるもの。`features` は `features`(全部の窓)・`normal_features`(通常の窓だけ。AEのみ)・前のモデルの output の名前を1つ。`labels` は `fatigue_point, stress_point` の列か、`null`(教師なし)
 - `[output | ...]`: そのモデルが出す名前(AE: latent・decoded・residual・anomaly_score、SVM: state、Clustering: subtype)。次のモデルの `features` に、名前で渡す
 - 検査(行番号つきのエラー): 同じ列を features と labels の両方に書く(答えを入力に使うリーク)、SVM に `labels: null`、AE に labels、前のモデルが出していない名前を features に書く
+- features に `fatigue_point`・`stress_point` を書くと、答えを入力の列に足す(予測のときも答えが要るので、検知モードには選べない)。以前の設定 `answers_as_svm_input` は、なくした
 - `[input | ...][output | ...]` は省略できる(省略したモデルは検査しない)
-- `## データ`: `データセット`(data-version<数字>)・`高いとみなす点`・`特徴量`(列の名前。省略すると既定)。今は `高いとみなす点` だけを、学習に使う(データセットと特徴量の切り替えは、これから)
+- `## データ`: `データセット`(data-version<数字>)・`高いとみなす点`・`特徴量`(列の名前。省略すると既定)。`高いとみなす点`と`特徴量`は学習に使う(データセットの切り替えは、これから)
 - `<- 入力`(古い書き方。`[input | features: ...]` と一緒には書けない。コード上は input): `raw` / `latent` / `decoded` / `residual` / `latent_and_residual`(AE以外は、AEより後ろの段でのみ使える)
 - `clustering` は `svm` の後に置く(状態ごとにサブタイプを分けるため)
 - `乖離ゲート`(コード上は anomaly_gate): AEの乖離が閾値未満なら normal とし、SVMに渡さない(書かないと、あり)
