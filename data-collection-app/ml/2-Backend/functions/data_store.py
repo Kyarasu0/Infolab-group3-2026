@@ -9,7 +9,9 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from functions import backend_settings
@@ -34,9 +36,23 @@ CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions (user_id);
 ANSWER_KEYS = ("phase", "answered_at_ms", "fatigue", "stress")
 
 
+# 学習用に、別の .db を読むときの切り替え(スレッドごと。dataset_loader.use_dataset が設定する)
+_db_override: ContextVar = ContextVar("db_override", default=None)
+
+
+@contextmanager
+def read_from(path):
+    """このブロックの間だけ、いつもの DB の代わりに、path の DB を読む"""
+    token = _db_override.set(Path(path))
+    try:
+        yield
+    finally:
+        _db_override.reset(token)
+
+
 @contextmanager
 def _connect():
-    path = backend_settings.DATA_DB_PATH
+    path = _db_override.get() or backend_settings.DATA_DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     with _lock:
         connection = sqlite3.connect(path)
