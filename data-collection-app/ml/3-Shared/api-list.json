@@ -35,6 +35,8 @@
   {"name": "put_scope", "method": "PUT", "path": "/api/scope", "handler_file": "put-scope.py", "mode": "any", "description": "学習の対象を、全員(全体学習)かある1人(個人学習)に切り替える(実行中は不可)"},
   {"name": "get_detection", "method": "GET", "path": "/api/detection", "handler_file": "get-detection.py", "mode": "any", "description": "検知モードで使う1つのシナリオと、学習済みかを返す"},
   {"name": "put_detection", "method": "PUT", "path": "/api/detection", "handler_file": "put-detection.py", "mode": "any", "description": "検知モードで使うシナリオを選ぶ"},
-  {"name": "post_learn", "method": "POST", "path": "/api/learn", "handler_file": "post-learn.py", "mode": "train", "status_code": 202, "description": "今の学習の対象のdataから学習データを作り、シナリオを学習する(別スレッドで実行)"}
+  {"name": "post_learn", "method": "POST", "path": "/api/learn", "handler_file": "post-learn.py", "mode": "train", "status_code": 202, "description": "今の学習の対象のdataから学習データを作り、シナリオを学習する(別スレッドで実行)"},
+  {"name": "post_predict_windows", "method": "POST", "path": "/api/predict/windows", "handler_file": "post-predict-windows.py", "mode": "predict", "description": "data-hubから届いた窓で検知し、異常なら全体用MLのサブタイプを付けて通知する"},
+  {"name": "post_subtype", "method": "POST", "path": "/api/subtype", "handler_file": "post-subtype.py", "mode": "any", "description": "全体用ML: 個人用MLが判定した状態の中で、何番のクラスタかを返す"}
   ]
 }

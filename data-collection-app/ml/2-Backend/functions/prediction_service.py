@@ -26,6 +26,10 @@ def is_trained(name: str) -> bool:
     return (ARTIFACTS_DIR / name / "scenario.json").exists()
 
 
+def get_runner(name: str) -> ScenarioRunner:
+    return _get_runner(name)
+
+
 def forget_runner(name: str) -> None:
     # 再学習したときに、古いモデルを捨てる
     with _lock:
