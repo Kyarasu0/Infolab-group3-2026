@@ -9,6 +9,7 @@ SCENARIOS_DIR = Path(__file__).parent
 MODELS_DIR = SCENARIOS_DIR.parent / "models"
 DEFAULT_PARAMS_PATHS = {
     "autoencoder": MODELS_DIR / "autoencoder" / "autoencoder.json",
+    "dagmm": MODELS_DIR / "dagmm" / "dagmm.json",
     "svm": MODELS_DIR / "svm" / "svm.json",
     "clustering": MODELS_DIR / "clustering" / "clustering.json",
 }

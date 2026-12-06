@@ -22,6 +22,7 @@ import re
 MODEL_ALIASES = {
     "autoencoder": "autoencoder",
     "ae": "autoencoder",
+    "dagmm": "dagmm",
     "svm": "svm",
     "clustering": "clustering",
 }
@@ -33,11 +34,13 @@ DATA_FEATURES_SETTING = "特徴量"
 DATASET_NAME = re.compile(r"^data-version\d+$")
 
 # features に書ける、はじめからある名前と、答えの列(labels に書ける列でもある)
+UNSUPERVISED_MODELS = ("autoencoder", "dagmm")      # 答え(labels)を使わないモデル
 BASE_FEATURES = {"features": "raw", "normal_features": "normal"}    # 書いた名前 → 学習側の特徴量の名前
 LABEL_COLUMNS = ("fatigue_point", "stress_point")
 # モデルごとの、output に書ける名前
 MODEL_OUTPUTS = {
     "autoencoder": ("latent", "decoded", "residual", "anomaly_score"),
+    "dagmm": ("anomaly_score",),
     "svm": ("state",),
     "clustering": ("subtype",),
 }
@@ -181,8 +184,8 @@ def _check_stage_io(line_number: int, model: str, features: list, labels, output
     # 2. モデルに合った labels か(SVM は教師あり、AE は教師なし)
     if model == "svm" and not labels:
         raise ValueError(f"{line_number}行目: SVM には labels が必要です(labels: null は書けません)")
-    if model == "autoencoder" and labels:
-        raise ValueError(f"{line_number}行目: AutoEncoder は教師なしなので、labels は null にしてください")
+    if model in UNSUPERVISED_MODELS and labels:
+        raise ValueError(f"{line_number}行目: {model} は教師なしなので、labels は null にしてください")
 
     # 3. features に書ける名前: はじめからある名前、答えの列、前のモデルの output
     sources = []
@@ -194,10 +197,10 @@ def _check_stage_io(line_number: int, model: str, features: list, labels, output
         sources.append(name)
     if len(sources) != 1:
         raise ValueError(f"{line_number}行目: features には、入力のもと(features・normal_features・前のモデルの output)を1つだけ書いてください")
-    if model != "autoencoder" and sources[0] == "normal_features":
+    if model not in UNSUPERVISED_MODELS and sources[0] == "normal_features":
         raise ValueError(f"{line_number}行目: {model} は、通常の窓だけでは学習できません(features か、前のモデルの output にしてください)")
-    if model == "autoencoder" and sources[0] not in BASE_FEATURES:
-        raise ValueError(f"{line_number}行目: AutoEncoder の features は、features か normal_features にしてください")
+    if model in UNSUPERVISED_MODELS and sources[0] not in BASE_FEATURES:
+        raise ValueError(f"{line_number}行目: {model} の features は、features か normal_features にしてください")
 
     # 4. output に書ける名前
     for name in outputs:
@@ -239,7 +242,7 @@ def _parse_pipeline(pipeline_lines: list) -> tuple:
                 source = _check_stage_io(line_number, model, features, labels, outputs, available)
                 if match["input"]:
                     raise ValueError(f"{line_number}行目: 「<-」と [input | ...] は、一緒に書けません")
-                if model != "autoencoder":
+                if model not in UNSUPERVISED_MODELS:
                     stage["input"] = source
             stage["io"] = {"features": features, "labels": labels, "outputs": outputs}
             available.update(outputs)

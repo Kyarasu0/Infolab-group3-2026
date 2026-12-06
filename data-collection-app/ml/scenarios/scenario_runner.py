@@ -5,6 +5,7 @@ import numpy as np
 
 from models.autoencoder.autoencoder import Autoencoder
 from models.clustering.clustering_model import ClusteringModel
+from models.dagmm.dagmm import Dagmm
 from models.common import as_2d_array, load_json, save_json
 from models.svm.svm_classifier import SvmClassifier
 from scenarios.evaluation_metrics import compute_metrics
@@ -23,6 +24,7 @@ class ScenarioRunner:
         self.scenario = scenario
         self.parameters = merge_parameters(scenario)
         self.autoencoder = None
+        self.dagmm = None       # 教師なしの異常検知(AE が無いとき、乖離ゲートと乖離スコアに使う)
         self.svm = None
         self.clusterings = {}   # 状態ラベルごとのクラスタリング
         self.input_dim = None   # 学習時の入力の列数(問題データ+答え。予測時の検査に使う)
@@ -46,6 +48,9 @@ class ScenarioRunner:
             if model == "autoencoder":
                 self.autoencoder = Autoencoder(self.parameters["autoencoder"])
                 self.autoencoder.fit(self.autoencoder_input(data.normal_x), on_epoch)
+            elif model == "dagmm":
+                self.dagmm = Dagmm(self.parameters["dagmm"])
+                self.dagmm.fit(self.autoencoder_input(data.normal_x), on_epoch)
             elif model == "svm":
                 self.svm = SvmClassifier(self.parameters["svm"])
                 self.svm.fit(features[stage.get("input", "raw")], data.labels)
@@ -53,7 +58,8 @@ class ScenarioRunner:
                 self._fit_clusterings(features[stage.get("input", "raw")], data.labels)
 
         # 3. 学習曲線を、画面表示用に返す
-        loss_history = self.autoencoder.loss_history if self.autoencoder else []
+        detector = self.detector
+        loss_history = detector.loss_history if detector else []
         return {"autoencoder_loss": loss_history}
 
     def predict(self, x) -> list:
@@ -71,9 +77,11 @@ class ScenarioRunner:
         features = self.feature_sets(x)
         row_count = len(features["raw"])
         ae_x = self.autoencoder_input(x)
-        scores = self.autoencoder.reconstruction_error(ae_x) if self.autoencoder else None
-        use_gate = self.autoencoder is not None and self.scenario.get("anomaly_gate", True)
-        active = self.autoencoder.is_anomalous(ae_x) if use_gate else np.ones(row_count, bool)
+        detector = self.detector
+        scores = None if detector is None else (
+            detector.reconstruction_error(ae_x) if detector is self.autoencoder else detector.anomaly_scores(ae_x))
+        use_gate = detector is not None and self.scenario.get("anomaly_gate", True)
+        active = detector.is_anomalous(ae_x) if use_gate else np.ones(row_count, bool)
 
         # 3. 乖離のあるサンプルだけ、SVMで状態を判定する
         states = [NORMAL_STATE] * row_count
@@ -128,6 +136,8 @@ class ScenarioRunner:
                         "input_dim": self.input_dim, "feature_dim": self.feature_dim}
         if self.autoencoder:
             architecture["autoencoder"] = self.autoencoder.describe(include_values)
+        if self.dagmm:
+            architecture["dagmm"] = self.dagmm.describe(include_values)
         if self.svm:
             architecture["svm"] = self.svm.describe()
         architecture["clustering"] = {
@@ -145,6 +155,8 @@ class ScenarioRunner:
         save_json(self.describe_architecture(), directory / "architecture.json")
         if self.autoencoder:
             self.autoencoder.save(directory / "autoencoder")
+        if self.dagmm:
+            self.dagmm.save(directory / "dagmm")
         if self.svm:
             self.svm.save(directory / "svm.joblib")
         for label, model in self.clusterings.items():
@@ -162,6 +174,8 @@ class ScenarioRunner:
         runner.max_missing_features = meta.get("max_missing_features", DEFAULT_MAX_MISSING_FEATURES)
         if (directory / "autoencoder").exists():
             runner.autoencoder = Autoencoder.load(directory / "autoencoder")
+        if (directory / "dagmm").exists():
+            runner.dagmm = Dagmm.load(directory / "dagmm")
         if (directory / "svm.joblib").exists():
             runner.svm = SvmClassifier.load(directory / "svm.joblib")
         for path in sorted((directory / "clustering").glob("*.joblib")):
@@ -185,6 +199,11 @@ class ScenarioRunner:
         if (missing.sum(axis=1) > self.max_missing_features).any():
             raise ValueError(f"欠損(null)が{self.max_missing_features}個を超えるサンプルがあります")
         return np.where(missing, np.asarray(self.column_medians), x)
+
+    @property
+    def detector(self):
+        """乖離(異常)を測るモデル。AE があれば AE、なければ DAGMM、どちらも無ければ None"""
+        return self.autoencoder or self.dagmm
 
     def autoencoder_input(self, x):
         """AE が見る部分(先頭の「問題データ」の列だけ)"""

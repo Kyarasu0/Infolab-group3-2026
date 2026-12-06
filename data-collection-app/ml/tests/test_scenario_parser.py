@@ -39,7 +39,7 @@ def test_書いた順がそのままパイプラインの順になる():
 
 def test_既存の4シナリオが読め_学習側が読む入力は今までと同じ():
     assert list_scenario_names() == [
-        "01-decoded-to-svm", "02-latent-to-svm", "03-residual-to-svm", "04-raw-svm-baseline"]
+        "01-decoded-to-svm", "02-latent-to-svm", "03-residual-to-svm", "04-raw-svm-baseline", "05-dagmm-to-svm"]
     latent = load_scenario("02-latent-to-svm")
     assert latent["anomaly_gate"] is True
     assert latent["parameters"] == {"autoencoder": {"latent_dim": 4, "hidden_layers": 2}}
