@@ -136,8 +136,27 @@ def test_モデル単体の成功率が出る():
     assert per_model["detector"]["model"] == "autoencoder"
     assert per_model["detector"]["roc_auc"] > 0.9 and per_model["detector"]["detection_rate"] > 0.8
     assert 0 <= per_model["detector"]["false_alarm_rate"] < 0.3
+    assert per_model["detector"]["accuracy"] > 0.7 and per_model["detector"]["balanced_accuracy"] > 0.7   # 通常/異常の当たり率
     assert per_model["svm"]["accuracy"] > 0.7                      # ゲートを通さず、SVM だけで測った値
     assert set(per_model["clustering"]["per_state"]) == {"stress", "fatigue"}
     baseline = ScenarioRunner(load_scenario("04-raw-svm-baseline"))
     baseline.fit(train)
     assert "detector" not in baseline.evaluate_per_model(test)      # AE・DAGMM が無いシナリオには、乖離の項目が無い
+
+
+def test_画面で直した値で学習すると結果に値と件数が残る(tmp_path, monkeypatch):
+    import sys
+    sys.path.insert(0, "2-Backend")
+    from functions import training_service
+    data = make_training_data()
+    monkeypatch.setattr(training_service, "load_training_data", lambda: data)
+    monkeypatch.setattr(training_service, "artifacts_dir", lambda: tmp_path)
+    result = training_service.train_scenario("01-decoded-to-svm", None, {"autoencoder": {"epochs": 3, "latent_dim": 2}})
+    saved = load_json(tmp_path / "01-decoded-to-svm" / "result.json")
+    assert saved["parameters"]["autoencoder"]["latent_dim"] == 2 and saved["parameters"]["autoencoder"]["epochs"] == 3
+    total = saved["data"]["total"]
+    assert total["windows"] == total["normal"] + total["abnormal"] == sum([saved["data"]["train"]["windows"], saved["data"]["test"]["windows"]])
+    assert sum(total["by_state"].values()) == total["abnormal"]
+    assert result["per_model"]["detector"]["accuracy"] >= 0
+    with pytest.raises(ValueError):
+        training_service.train_scenario("01-decoded-to-svm", None, {"autoencoder": {"unknown": 1}})

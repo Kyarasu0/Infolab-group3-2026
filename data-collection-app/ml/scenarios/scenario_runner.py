@@ -149,6 +149,10 @@ class ScenarioRunner:
                 "model": "autoencoder" if detector is self.autoencoder else "dagmm",
                 "detection_rate": float(detector.is_anomalous(self.autoencoder_input(abnormal)).mean()),
                 "false_alarm_rate": float(detector.is_anomalous(self.autoencoder_input(normal)).mean()),
+                "accuracy": float((detector.is_anomalous(self.autoencoder_input(abnormal)).sum()
+                                   + (~detector.is_anomalous(self.autoencoder_input(normal))).sum()) / (len(abnormal) + len(normal))),
+                "balanced_accuracy": float((detector.is_anomalous(self.autoencoder_input(abnormal)).mean()
+                                            + 1 - detector.is_anomalous(self.autoencoder_input(normal)).mean()) / 2),
                 "roc_auc": float(roc_auc_score([0] * len(normal) + [1] * len(abnormal), np.concatenate([normal_scores, abnormal_scores]))),
                 "n_abnormal": int(len(abnormal)), "n_normal": int(len(normal)),
             }

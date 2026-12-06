@@ -76,4 +76,4 @@ export const fetchScope = () => callApi<ScopeInfo>("get_scope");
 export const changeScope = (userId: string | null) => callApi<{ user_id: string | null }>("put_scope", {}, { user_id: userId });
 export const fetchDetection = () => callApi<DetectionInfo>("get_detection");
 export const changeDetection = (scenario: string) => callApi<{ scenario: string }>("put_detection", {}, { scenario });
-export const startLearning = (scenario: string) => callApi("post_learn", {}, { scenario });
+export const startLearning = (scenario: string, parameters?: ParameterSet) => callApi("post_learn", {}, { scenario, parameters: parameters ?? null });
