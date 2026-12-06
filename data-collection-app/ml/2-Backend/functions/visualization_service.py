@@ -11,9 +11,9 @@ def _load_runner(name: str) -> ScenarioRunner:
     # 1. 未知のシナリオは KeyError、未学習は FileNotFoundError
     if name not in list_scenario_names():
         raise KeyError(f"未知のシナリオです: {name}")
-    if not (training_service.ARTIFACTS_DIR / name / "scenario.json").exists():
+    if not (training_service.artifacts_dir() / name / "scenario.json").exists():
         raise FileNotFoundError(f"学習済みモデルがありません: {name}(先に学習してください)")
-    return ScenarioRunner.load(training_service.ARTIFACTS_DIR / name)
+    return ScenarioRunner.load(training_service.artifacts_dir() / name)
 
 
 def _test_data() -> TrainingData:

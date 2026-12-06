@@ -7,7 +7,7 @@
 
 import apiList from "@shared/api-list.json";
 import type {
-  Architecture, DataSummary, ErrorDistribution, EvaluationPlan, ExperimentRecord, JobStatus, Mode, ParameterDescriptions, ParameterSet,
+  Architecture, DataSummary, DetectionInfo, ScopeInfo, ErrorDistribution, EvaluationPlan, ExperimentRecord, JobStatus, Mode, ParameterDescriptions, ParameterSet,
   RecordSummary, RunExperimentRequest, RunExperimentResponse, ScatterData, ScenarioResult, ScenarioSummary,
 } from "@/functions/api-types";
 
@@ -72,3 +72,8 @@ export const fetchScatter = (name: string) => callApi<ScatterData>("get_scenario
 export const fetchErrorDistribution = (name: string) =>
   callApi<ErrorDistribution>("get_scenario_error_distribution", { name });
 export const fetchDataSummary = () => callApi<DataSummary>("get_data_summary");
+export const fetchScope = () => callApi<ScopeInfo>("get_scope");
+export const changeScope = (userId: string | null) => callApi<{ user_id: string | null }>("put_scope", {}, { user_id: userId });
+export const fetchDetection = () => callApi<DetectionInfo>("get_detection");
+export const changeDetection = (scenario: string) => callApi<{ scenario: string }>("put_detection", {}, { scenario });
+export const startLearning = (scenario: string) => callApi("post_learn", {}, { scenario });

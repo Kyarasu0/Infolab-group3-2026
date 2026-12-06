@@ -30,6 +30,11 @@
   {"name": "post_ingest_session", "method": "POST", "path": "/api/ingest/session", "handler_file": "post-ingest-session.py", "mode": "any", "description": "アンケート側から送られた作業と答え(開始・休憩・終了)を、dataに保存する"},
   {"name": "get_ingest_summary", "method": "GET", "path": "/api/ingest/summary", "handler_file": "get-ingest-summary.py", "mode": "any", "description": "dataに入っている、人ごとの窓・作業・答えの件数を返す"},
   {"name": "get_process_status", "method": "GET", "path": "/api/process/status", "handler_file": "get-process-status.py", "mode": "any", "description": "作業終了を見て動く学習(選定→学習→予測の判定)の、見張りの状態と直近の実行を返す"},
-  {"name": "post_process_run", "method": "POST", "path": "/api/process/run", "handler_file": "post-process-run.py", "mode": "train", "description": "終了した作業の学習を、今すぐ1回動かす(force で、学習済みの作業も、もう一度)"}
+  {"name": "post_process_run", "method": "POST", "path": "/api/process/run", "handler_file": "post-process-run.py", "mode": "train", "description": "終了した作業の学習を、今すぐ1回動かす(force で、学習済みの作業も、もう一度)"},
+  {"name": "get_scope", "method": "GET", "path": "/api/scope", "handler_file": "get-scope.py", "mode": "any", "description": "学習の対象(全員 / ある1人)と、選べる利用者を返す"},
+  {"name": "put_scope", "method": "PUT", "path": "/api/scope", "handler_file": "put-scope.py", "mode": "any", "description": "学習の対象を、全員(全体学習)かある1人(個人学習)に切り替える(実行中は不可)"},
+  {"name": "get_detection", "method": "GET", "path": "/api/detection", "handler_file": "get-detection.py", "mode": "any", "description": "検知モードで使う1つのシナリオと、学習済みかを返す"},
+  {"name": "put_detection", "method": "PUT", "path": "/api/detection", "handler_file": "put-detection.py", "mode": "any", "description": "検知モードで使うシナリオを選ぶ"},
+  {"name": "post_learn", "method": "POST", "path": "/api/learn", "handler_file": "post-learn.py", "mode": "train", "status_code": 202, "description": "今の学習の対象のdataから学習データを作り、シナリオを学習する(別スレッドで実行)"}
   ]
 }

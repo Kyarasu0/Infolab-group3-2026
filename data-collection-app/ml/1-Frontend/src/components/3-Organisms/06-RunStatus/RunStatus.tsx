@@ -4,7 +4,7 @@ import { StatusBadge } from "../../1-Atoms/02-StatusBadge/StatusBadge";
 import { RadarIndicator } from "../../2-Molecules/05-RadarIndicator/RadarIndicator";
 import styles from "./RunStatus.module.css";
 
-const KIND_LABELS: Record<string, string> = { train: "学習", compare: "シナリオ比較", experiment: "実験", auto: "自動学習(作業終了)" };
+const KIND_LABELS: Record<string, string> = { train: "学習", compare: "シナリオ比較", experiment: "実験", auto: "自動学習(作業終了)", learn: "dataからの学習" };
 
 // 実行中・直近の処理の状況(まだ何も実行していなければ、出さない)
 export function RunStatus({ job }: { job: JobStatus }) {

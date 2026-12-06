@@ -14,6 +14,7 @@ import { CompareChart } from "../../3-Organisms/07-CompareChart/CompareChart";
 import { ExistingRecordNotice } from "../../3-Organisms/05-ExistingRecordNotice/ExistingRecordNotice";
 import { ExperimentForm } from "../../3-Organisms/03-ExperimentForm/ExperimentForm";
 import { RecordHistory } from "../../3-Organisms/04-RecordHistory/RecordHistory";
+import { GlobalModePanel } from "../../3-Organisms/14-GlobalModePanel/GlobalModePanel";
 import { RunStatus } from "../../3-Organisms/06-RunStatus/RunStatus";
 import { MetricsPanel } from "../../3-Organisms/13-MetricsPanel/MetricsPanel";
 import { PipelineView } from "../../3-Organisms/12-PipelineView/PipelineView";
@@ -26,6 +27,7 @@ import { AppHeader } from "../../4-Templates/01-AppHeader/AppHeader";
 import styles from "./Dashboard.module.css";
 import { useDashboard } from "./useDashboard";
 import { useExperiments } from "./useExperiments";
+import { useGlobalModes } from "./useGlobalModes";
 import { useScenarioParameters } from "./useScenarioParameters";
 import { useVisuals } from "./useVisuals";
 
@@ -44,6 +46,10 @@ function DashboardBody({ target, onTargetChange }: { target: MlTarget; onTargetC
   const experiments = useExperiments(scenarioNames, dashboard.job, dashboard.refreshJob, dashboard.setErrorMessage);
   const visuals = useVisuals(dashboard.selectedName, dashboard.scenarios, dashboard.job);
   const isTrainMode = dashboard.mode === "train";
+  const globalModes = useGlobalModes({
+    enabled: target === "global", mode: dashboard.mode, reload: dashboard.reloadScenarios, setMode: dashboard.setMode,
+    startJob: dashboard.startJob, setErrorMessage: dashboard.setErrorMessage,
+  });
 
   // 学習中は進捗の損失、そうでなければ選んだシナリオの学習曲線を見せる
   const isTraining = dashboard.job.state === "running";
@@ -62,6 +68,12 @@ function DashboardBody({ target, onTargetChange }: { target: MlTarget; onTargetC
         selectedName={dashboard.selectedName} onSelect={dashboard.select} />
       <main className={cx("page", "stack")}>
         {dashboard.errorMessage && <p className={cx("error")}>{target === "global" ? "全体用ML" : "個人用ML"}: {dashboard.errorMessage}</p>}
+        {target === "global" && (
+          <GlobalModePanel globalMode={globalModes.globalMode} onModeChange={globalModes.switchGlobalMode}
+            scenarios={dashboard.scenarios} selectedName={dashboard.selectedName} users={globalModes.users}
+            userId={globalModes.userId} onUserChange={globalModes.selectUser} detection={globalModes.detection}
+            onDetectionScenarioChange={globalModes.selectDetectionScenario} onLearn={globalModes.learn} isBusy={dashboard.isBusy} />
+        )}
         <RunStatus job={dashboard.job} />
         <ScenarioPanel scenarios={dashboard.scenarios} mode={dashboard.mode} isBusy={dashboard.isBusy}
           selectedName={dashboard.selectedName} onSelect={dashboard.select} onTrain={dashboard.train} onCompare={dashboard.compare} />

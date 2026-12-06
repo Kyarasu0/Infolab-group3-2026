@@ -130,3 +130,7 @@ export interface DataSummary {
   counts: Record<string, number>;
   features: Record<string, { mean: number[]; std: number[] }>;
 }
+
+// 全体用MLの、学習の対象(全員なら user_id は null)と、検知モードで使うシナリオ
+export interface ScopeInfo { user_id: string | null; users: string[] }
+export interface DetectionInfo { scenario: string; trained: boolean }
