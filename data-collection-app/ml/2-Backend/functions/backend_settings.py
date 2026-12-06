@@ -23,6 +23,10 @@ USER_ID = os.environ.get("ML_USER_ID") or None
 ORCHESTRATOR_ENABLED = os.environ.get("ML_ORCHESTRATOR", "1") == "1"
 ORCHESTRATOR_INTERVAL_SEC = float(os.environ.get("ML_ORCHESTRATOR_INTERVAL_SEC", 10))
 
+# 個人用が、作業終了のデータを送る先(全体用MLのURL。例: http://サーバーのIP:8002 や Tailscale の名前)。省略すると送らない
+GLOBAL_URL = (os.environ.get("ML_GLOBAL_URL") or "").rstrip("/") or None
+FORWARD_INTERVAL_SEC = float(os.environ.get("ML_FORWARD_INTERVAL_SEC", 30))
+
 # 起動時のモード("train" か "predict")と、予測で使う既定のシナリオ
 INITIAL_MODE = os.environ.get("ML_MODE", "train")
 DEFAULT_SCENARIO = os.environ.get("ML_DEFAULT_SCENARIO", "01-decoded-to-svm")

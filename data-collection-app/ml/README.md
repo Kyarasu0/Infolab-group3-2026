@@ -70,13 +70,24 @@ AEで圧縮した潜在ベクトルをSVMに入れ、その後サブタイプを
 | 既定のポート | 8001(`data-collection-app/start.sh`) | 8002 |
 
 - 個人用は、1台に1人を想定します(`ML_USER_ID` で、対象の人を指定できます)。
-- 全体用に、どうデータを集めるか(個人用の ML や data-hub からの送り方)は、まだ決めていません。今は、全体用の `data/ml-global.db` に、取り込み API で入れたデータを使います。
+- 全体用には、個人用から、作業終了のたびにデータが送られます(「全体用MLへ送る」を参照)。全体用の `data/ml-global.db` に、取り込み API で入ります。
 
 ## データの取り込みと、自動の学習
 アンケート側(data-hub)が、5分の窓と、開始・休憩・終了の答えを、取り込み API(`/api/ingest/windows`、`/api/ingest/session`)に送ります(`data/ml.db` に保存)。
 作業が**終了**(終了ボタン、または自動終了)になると、見張り(オーケストレーター)が見つけて、**選定 → 学習 → 予測の判定**を自動で動かします(休憩では動きません)。
 学習モードのときだけ動きます。状態は `GET /api/process/status`、今すぐ1回動かすのは `POST /api/process/run` です。
 詳しい決まり(窓の振り分け・k・しきい値)は、`processes/README.md` を見てください。
+## 全体用MLへ送る(個人用 → 全体用)
+個人用で、環境変数 `ML_GLOBAL_URL` に全体用MLのURLを入れると、**作業が終了するたび**に、その作業の窓と答えを、全体用の `/api/ingest/windows` と `/api/ingest/session` へ送ります(モードに関係なく送ります)。
+```bash
+ML_GLOBAL_URL=http://サーバーのアドレス:8002 data-collection-app/start.sh pi
+```
+- `ML_GLOBAL_URL` は、URLなら何でもよい(IPアドレス、Tailscale の名前(例: `http://サーバー名.<tailnet名>.ts.net:8002`)、`tailscale serve` の `https://...`)。アドレスが変わっても、設定を変えるだけでよい
+- 省略すると、送らない。全体用(`ML_ROLE=global`)は、送らない
+- 送れなかった作業は、「送った」と覚えず、`ML_FORWARD_INTERVAL_SEC` 秒(既定 30)ごとの見回りで、もう一度送る(全体用は、重ねて保存しない)
+- 作業の番号は、利用者ごとに 1 から始まるので、全員分を入れる全体用では重なる。送るときに、`crc32(利用者ID) × 1,000,000 + 元の番号` にする(元の番号は、1,000,000 で割った余り)
+- 個人用だけを起動した場合は、`ML_USER_ID` で対象の人を絞れる(送るのも、その人の作業だけ)
+
 ## 学習済みモデルの構成JSON
 学習すると `artifacts/<シナリオ名>/architecture.json` ができ、各層の入出力数・パラメータ数・重みの統計、
 SVMのサポートベクター数、クラスタ数が見られます(API: `GET /scenarios/{name}/architecture`)。
@@ -95,7 +106,7 @@ ml/start.sh predict      # 予測モードで起動
   cd 1-Frontend && npm run dev                                                 # フロント
   ```
 - テスト: `PYTHONPATH=. .venv/bin/python -m pytest tests -q`
-- 環境変数: `ML_MODE`(起動時のモード。既定 train)、`ML_ROLE`、`ML_USER_ID`、`ML_BACKEND_PORT`、`ML_DEFAULT_SCENARIO`、`ML_DATA_DB`、`ML_TRAINING_DATA`、`ML_ARTIFACTS_DIR`、`ML_RECORDS_DIR`、`ML_ORCHESTRATOR`(0 で見張りを動かさない)、`ML_ORCHESTRATOR_INTERVAL_SEC`、`ML_ALLOWED_ORIGINS`
+- 環境変数: `ML_MODE`(起動時のモード。既定 train)、`ML_ROLE`、`ML_USER_ID`、`ML_BACKEND_PORT`、`ML_DEFAULT_SCENARIO`、`ML_DATA_DB`、`ML_TRAINING_DATA`、`ML_ARTIFACTS_DIR`、`ML_RECORDS_DIR`、`ML_ORCHESTRATOR`(0 で見張りを動かさない)、`ML_ORCHESTRATOR_INTERVAL_SEC`、`ML_GLOBAL_URL`、`ML_FORWARD_INTERVAL_SEC`、`ML_ALLOWED_ORIGINS`
 
 ## 実験の記録(experiments/)
 シナリオ・評価計画・パラメータを選んで評価し、結果を `experiments/records/` に1実行1JSONで残します
