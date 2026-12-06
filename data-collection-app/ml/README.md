@@ -49,7 +49,7 @@ AEで圧縮した潜在ベクトルをSVMに入れ、その後サブタイプを
 3. Clustering[input | features: latent, labels: null][output | subtype]
 ```
 - 書いた順に学習する。`モデル名(名前 = 値, ...)` で、そのモデルの既定値を上書きする(同じモデルの引数は、1回だけ書ける)
-- モデル名は、`AutoEncoder`(`AE`)・`SVM`・`Clustering`(大文字小文字は問わない)
+- モデル名は、`AutoEncoder`(`AE`)・`DAGMM`(教師なしの異常検知。AE の代わりに、乖離ゲートと乖離スコアを担う)・`SVM`・`Clustering`(大文字小文字は問わない)
 - 値は、整数・小数・`true`/`false`・`null`・文字列を、自動で見分ける
 - 誤りは、行番号つきのエラーになる(読むのは `scenarios/scenario_markdown_parser.py`)
 - `[input | features: ..., labels: ...]`: そのモデルに入れるもの。`features` は `features`(全部の窓)・`normal_features`(通常の窓だけ。AEのみ)・前のモデルの output の名前を1つ。`labels` は `fatigue_point, stress_point` の列か、`null`(教師なし)

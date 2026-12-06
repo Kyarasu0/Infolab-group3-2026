@@ -52,6 +52,7 @@ export interface Architecture {
     total_parameters: number;
     layers: LayerDescription[];
   };
+  dagmm?: { input_dim: number; latent_dim: number; gmm_input_dim: number; n_components: number; component_weights: number[]; total_parameters: number; anomaly_threshold: number };
   svm?: { total_support_vectors: number; support_vectors_per_class: Record<string, number> };
   clustering: Record<string, { method: string; cluster_count: number }>;
 }

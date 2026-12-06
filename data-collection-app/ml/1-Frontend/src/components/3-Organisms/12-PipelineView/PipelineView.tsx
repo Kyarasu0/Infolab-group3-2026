@@ -32,6 +32,10 @@ function outputsOf(stage: PipelineStage, architecture: Architecture): string[] {
     return [`圧縮後 latent(${autoencoder.latent_dim}次元)`, `復元後 decoded(${autoencoder.input_dim}次元)`,
       `残差 residual(${autoencoder.input_dim}次元)`, "乖離のスコア(再構成誤差)"];
   }
+  if (stage.model === "dagmm" && architecture.dagmm) {
+    return [`乖離のスコア(エネルギー。閾値 ${architecture.dagmm.anomaly_threshold.toFixed(2)})`,
+      `ガウス分布 ${architecture.dagmm.n_components}個の重み(${architecture.dagmm.component_weights.map((w) => w.toFixed(2)).join(", ")})`];
+  }
   if (stage.model === "svm" && architecture.svm) {
     return ["状態(normal / stress / fatigue など)", `サポートベクター ${architecture.svm.total_support_vectors}個(${
       Object.entries(architecture.svm.support_vectors_per_class).map(([label, count]) => `${label}: ${count}`).join(", ")})`];
@@ -51,7 +55,7 @@ function StageCard({ stage, index, ...context }: PipelineViewProps & { stage: Pi
       <h3 className={styles.stageTitle}>{index + 1}. {descriptions?.[stage.model]?.model.label ?? stage.model}</h3>
       <dl className={styles.io}>
         <dt>入力</dt>
-        <dd>{stage.model === "autoencoder" ? `通常の特徴量(${architecture.autoencoder?.input_dim ?? architecture.input_dim}次元)`
+        <dd>{["autoencoder", "dagmm"].includes(stage.model) ? `通常の特徴量(${architecture.autoencoder?.input_dim ?? architecture.dagmm?.input_dim ?? architecture.input_dim}次元)`
           : `${INPUT_LABELS[input] ?? input}(${inputDimension(input, architecture)}次元)`}</dd>
         {stage.io && (
           <>

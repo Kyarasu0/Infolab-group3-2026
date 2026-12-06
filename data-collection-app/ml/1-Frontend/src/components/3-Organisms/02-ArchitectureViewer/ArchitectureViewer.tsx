@@ -17,6 +17,10 @@ export function ArchitectureViewer({ architecture }: { architecture: Architectur
         </p>
       )}
       <p>クラスタリング: {Object.entries(architecture.clustering).map(([label, info]) => `${label} → ${info.cluster_count}タイプ`).join(", ") || "なし"}</p>
+      {architecture.dagmm && (
+        <p>DAGMM: 入力 {architecture.dagmm.input_dim} → 圧縮 {architecture.dagmm.latent_dim}(GMM への入力 {architecture.dagmm.gmm_input_dim}次元、
+          ガウス分布 {architecture.dagmm.n_components}個)/ 合計パラメータ {architecture.dagmm.total_parameters}個</p>
+      )}
       {autoencoder && (
         <>
           <p>オートエンコーダー: 入力 {autoencoder.input_dim} → 圧縮 {autoencoder.latent_dim} / 合計パラメータ {autoencoder.total_parameters}個</p>
