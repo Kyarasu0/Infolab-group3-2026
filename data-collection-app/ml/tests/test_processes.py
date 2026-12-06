@@ -13,7 +13,7 @@ from scenarios.scenario_loader import load_scenario
 from scenarios.scenario_runner import ScenarioRunner
 from scenarios.training_data import TrainingData
 
-KEYS = ["n_events", "speed", "speed_cv", "strength_median_g", "strength_cv", "strength_top10_g",
+KEYS = ["n_events", "speed", "speed_cv", "strength_median_g", "strength_cv",
         "interrupt_rate_per_min", "activity_ratio", "centroid_median_hz", "coverage"]
 JST = timezone(timedelta(hours=9))
 BASE_MS = 1_700_000_000_000
@@ -55,6 +55,7 @@ def _add_session(session_id, start_score, end_score, windows=20, user="kawano", 
         values = rng.normal(0, 1, len(KEYS))
         if shift and i >= int(windows * 0.8):
             values[:5] += shift
+        values[0] = 100 + 10 * values[0]   # n_events: 打鍵数らしい値にする(min_events 以上)
         rows.append({"window_start": _iso(t0 + i * WINDOW_MS), "window_end": _iso(t0 + (i + 1) * WINDOW_MS), **dict(zip(KEYS, values.tolist()))})
     data_store.save_windows(user, rows)
     answers = [{"phase": "start", "answered_at_ms": t0 - 1000, "fatigue": start_score[0], "stress": start_score[1]}]
@@ -312,17 +313,17 @@ def test_文字列で届いた数値の窓も_選定で使える(env):
 
 
 def test_空欄が少ない窓は中央値で埋めて使い_多い窓は使わない(env):
-    """collect.py は、打鍵が少ない窓の speed_cv や strength_top10_g を空欄にする"""
+    """collect.py は、打鍵が少ない窓の speed_cv を空欄にする"""
     _fill()
     layer = _layer("01_selection_layer")
     base = layer.select("kawano", env)
     assert base.report["windows"]["imputed"] == 0
-    # 窓の特徴量を、2つ空欄にしたデータ(全部の窓)でも、学習用に選べる
+    # 窓の特徴量を、1つ空欄にしたデータ(全部の窓)でも、学習用に選べる
     import sqlite3, json
     with sqlite3.connect(backend_settings.DATA_DB_PATH) as db:
         for row_id, values in db.execute("SELECT rowid, values_json FROM windows").fetchall():
             d = json.loads(values)
-            d["speed_cv"], d["strength_top10_g"] = "", ""
+            d["speed_cv"] = ""
             db.execute("UPDATE windows SET values_json = ? WHERE rowid = ?", (json.dumps(d), row_id))
     imputed = layer.select("kawano", env)
     assert imputed.ready and imputed.report["windows"]["imputed"] == imputed.report["windows"]["normal"] + sum(imputed.report["windows"]["abnormal"].values())
@@ -330,3 +331,13 @@ def test_空欄が少ない窓は中央値で埋めて使い_多い窓は使わ�
     # 空欄を許す数を0にすると、空欄のある窓は、全部使われない
     strict = layer.select("kawano", {**env, "max_missing_features": 0})
     assert not strict.ready and strict.report["windows"]["dropped_missing"] > 0
+
+
+def test_打鍵がほとんどない窓は使わない(env):
+    _fill()
+    layer = _layer("01_selection_layer")
+    base = layer.select("kawano", env)
+    assert base.report["windows"]["dropped_idle"] == 0
+    # 打鍵数の下限を、どの窓も満たさない値にすると、全部の窓が使われない
+    idle = layer.select("kawano", {**env, "min_events": 10 ** 9})
+    assert not idle.ready and idle.report["windows"]["dropped_idle"] > 0

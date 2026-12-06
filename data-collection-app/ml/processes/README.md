@@ -52,6 +52,8 @@
 | キー | 意味 |
 |---|---|
 | `feature_keys` | 問題データ(窓の特徴量)として使う、windows.csv の列 |
+| `min_events` | 5分の窓の打鍵数(`n_events`)がこれに満たない窓は、使わない(ほとんど打っていない窓。報告の `windows.dropped_idle`) |
+| `max_missing_features` | 1つの窓で、空欄(null)を中央値で埋めてよい数。これを超える窓は使わない(報告の `windows.dropped_missing`)。予測(`POST /api/predict`)でも、同じ数まで、学習時の列ごとの中央値で埋める。超えると 400 |
 | `high_score` | 「高い」と見なすスコア(4) |
 | `front_normal_ratio` | 低 → 高の連続作業で、通常にする最初の割合(0.8) |
 | `answers_as_svm_input` | 答えを、SVM・クラスタリングの入力に足すか |

@@ -15,6 +15,8 @@
   クラスタリング: 異常の状態ごとに、abnormal_per_label 個以上
 窓が abnormal_per_label 個に満たない状態は、使わない(報告の dropped_labels)。
 
+打鍵が min_events 回に満たない窓(ほとんど打っていない窓)は、疲れの情報を持たないので、使わない(報告の windows.dropped_idle)。
+
 窓の特徴量に、空欄がある(打鍵が少なく、計算できなかった)ときは、空欄が max_missing_features 個までなら、
 全部の窓の中央値で埋めて使う。それより多い窓は、使わない(報告の windows.dropped_missing / imputed / feature_medians)。
 
@@ -121,18 +123,25 @@ def select(user_id: Optional[str] = None, settings: Optional[dict] = None) -> Se
     settings = settings or load_settings()
     keys, high, ratio = settings["feature_keys"], settings["high_score"], settings["front_normal_ratio"]
     max_missing = settings.get("max_missing_features", 0)
+    min_events = settings.get("min_events", 0)
     use_answers = settings["answers_as_svm_input"]
     report = {"user_id": user_id, "feature_keys": keys, "high_score": high, "answers_as_svm_input": use_answers,
               "continuous_works": {"low_to_low": 0, "low_to_high": 0, "high_to_high": 0, "recovery_excluded": 0, "no_windows": 0},
-              "windows": {"normal": 0, "abnormal": {}, "dropped_missing": 0, "imputed": 0}}
+              "windows": {"normal": 0, "abnormal": {}, "dropped_idle": 0, "dropped_missing": 0, "imputed": 0}}
     normal_rows, labeled_rows, labels, normal_groups, labeled_groups = [], [], [], [], []
 
     works = continuous_works(user_id, settings)
-    medians = _medians([_raw_features(w, keys) for work in works for w in work["windows"]], keys)
+    # 中央値は、使う窓(打鍵が min_events 回以上)だけから求める
+    medians = _medians([_raw_features(w, keys) for work in works for w in work["windows"]
+                        if (_number(w.get("n_events")) or 0) >= min_events], keys)
     report["feature_medians"] = medians
     for work in works:
         rows = []
         for window in work["windows"]:
+            # 打鍵がほとんどない窓は、使わない
+            if (_number(window.get("n_events")) or 0) < min_events:
+                report["windows"]["dropped_idle"] += 1
+                continue
             raw = _raw_features(window, keys)
             missing = sum(value is None for value in raw)
             if missing > max_missing:

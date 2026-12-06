@@ -9,7 +9,7 @@
   → 乖離なし → normal
 ```
 どのモデルをどの順につなぎ、SVMに何を入れるか(圧縮後 / 復号後 / 残差 / 圧縮後+残差 / 元の値)は、
-`scenarios/*.json` で決めます。次元数・層数なども、シナリオの `parameters` で上書きできます。
+`scenarios/*.md` で決めます。次元数・層数なども、シナリオの `parameters` で上書きできます。
 
 ## フォルダ構成
 ```text
@@ -32,23 +32,26 @@ ml/
 └── artifacts/            # 学習済みモデルと結果(自動生成・git管理外)
 ```
 
-## シナリオJSONの書き方
-```json
-{
-  "description": "説明",
-  "anomaly_gate": true,
-  "parameters": { "autoencoder": { "latent_dim": 4, "hidden_layers": 2 } },
-  "pipeline": [
-    { "model": "autoencoder" },
-    { "model": "svm", "input": "latent" },
-    { "model": "clustering", "input": "latent" }
-  ]
-}
+## シナリオmdの書き方(`scenarios/*.md`)
+```md
+# 02-latent-to-svm
+AEで圧縮した潜在ベクトルをSVMに入れ、その後サブタイプをクラスタリングする
+
+- 乖離ゲート: あり
+
+## パイプライン
+1. AutoEncoder(latent_dim = 4, hidden_layers = 2)
+2. SVM(C = 3) <- latent
+3. Clustering <- latent
 ```
-- `input`: `raw` / `latent` / `decoded` / `residual` / `latent_and_residual`(AE以外は、AEより後ろの段でのみ使える)
+- 書いた順に学習する。`モデル名(名前 = 値, ...)` で、そのモデルの既定値を上書きする(同じモデルの引数は、1回だけ書ける)
+- モデル名は、`AutoEncoder`(`AE`)・`SVM`・`Clustering`(大文字小文字は問わない)
+- 値は、整数・小数・`true`/`false`・`null`・文字列を、自動で見分ける
+- 誤りは、行番号つきのエラーになる(読むのは `scenarios/scenario_markdown_parser.py`)
+- `<- 入力`(コード上は input): `raw` / `latent` / `decoded` / `residual` / `latent_and_residual`(AE以外は、AEより後ろの段でのみ使える)
 - `clustering` は `svm` の後に置く(状態ごとにサブタイプを分けるため)
-- `anomaly_gate`: AEの乖離が閾値未満なら normal とし、SVMに渡さない(既定 true)
-- `parameters` に書かない値は、`models/*/*.json` の既定値を使う
+- `乖離ゲート`(コード上は anomaly_gate): AEの乖離が閾値未満なら normal とし、SVMに渡さない(書かないと、あり)
+- 引数に書かない値は、`models/*/*.json` の既定値を使う
 
 ## グラフ(画面)
 データ(`data/training_data.npz`)と学習済みモデルがあるときだけ、画面に次のグラフが出ます(無いときは「データがありません」などの理由を表示)。
