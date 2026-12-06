@@ -1,0 +1,38 @@
+.bar {
+    /* バックグラウンド設定 */
+    background-color: var(--color-bg-elevated);
+
+    /* 要素配置設定 */
+    position: sticky;
+    top: var(--header-height);
+    z-index: var(--z-selection);
+    display: flex;
+    flex-wrap: wrap;
+
+    /* 配置基準設定 */
+    align-items: center;
+
+    /* 余白設定 */
+    gap: var(--space-5);
+    padding: var(--space-2) var(--space-5);
+
+    /* 装飾設定 */
+    border-bottom: 1px solid var(--color-border);
+}
+
+.group {
+    /* 要素配置設定 */
+    display: flex;
+
+    /* 配置基準設定 */
+    align-items: center;
+
+    /* 余白設定 */
+    gap: var(--space-2);
+}
+
+.label {
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}

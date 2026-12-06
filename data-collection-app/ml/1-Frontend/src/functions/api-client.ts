@@ -11,6 +11,12 @@ import type {
   RecordSummary, RunExperimentRequest, RunExperimentResponse, ScatterData, ScenarioResult, ScenarioSummary,
 } from "@/functions/api-types";
 
+// どの ML(個人用 / 全体用)のAPIを見るか。開発サーバー(vite.config.ts)が、それぞれのバックエンドへ中継する
+export type MlTarget = "personal" | "global";
+const TARGET_PREFIXES: Record<MlTarget, string> = { personal: "/api-personal", global: "/api-global" };
+let currentTarget: MlTarget = "personal";
+export const setApiTarget = (target: MlTarget) => { currentTarget = target; };
+
 // APIの名前から、一覧の項目(メソッドとパス)を探す(なければ例外)
 function findApi(apiName: string) {
   const api = apiList.apis.find((entry) => entry.name === apiName);
@@ -20,10 +26,11 @@ function findApi(apiName: string) {
 
 // パスの {name} などを値で置き換える
 export function apiUrl(apiName: string, pathParams: Record<string, string> = {}): string {
-  return findApi(apiName).path.replace(/\{(\w+)\}/g, (_, key: string) => {
+  const path = findApi(apiName).path.replace(/\{(\w+)\}/g, (_, key: string) => {
     if (!(key in pathParams)) throw new Error(`パスの値がありません: ${key}`);
     return encodeURIComponent(pathParams[key]);
   });
+  return path.replace(/^\/api/, TARGET_PREFIXES[currentTarget]);
 }
 
 // APIを名前で呼ぶ(例: callApi("get_scenario_result", { name }))。失敗したら、バックエンドが返した理由を例外にする

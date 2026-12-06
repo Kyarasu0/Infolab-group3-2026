@@ -1,14 +1,16 @@
 """シナリオの良し悪しを比べるための指標"""
 import numpy as np
-from sklearn.metrics import accuracy_score, f1_score, silhouette_score
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, silhouette_score
 
 
 def compute_metrics(predictions: list, test_labels, normal_predictions: list,
                     cluster_features_by_label: dict) -> dict:
-    # 1. 状態判定の正解率とF1(「normal」と判定されたものは不正解になる)
+    # 1. 状態判定の正解率・適合率・再現率・F1(「normal」と判定されたものは不正解になる。状態ごとに求めて平均する)
     predicted_states = [prediction["state"] for prediction in predictions]
     metrics = {
         "accuracy": float(accuracy_score(test_labels, predicted_states)),
+        "macro_precision": float(precision_score(test_labels, predicted_states, average="macro", zero_division=0)),
+        "macro_recall": float(recall_score(test_labels, predicted_states, average="macro", zero_division=0)),
         "macro_f1": float(f1_score(test_labels, predicted_states, average="macro")),
     }
 

@@ -2,8 +2,8 @@
 デザイントークン (theme/tokens.css):
 見た目の値(色・間隔・角丸・影・文字・動き)は、すべてここで決める。
 部品の module.css は、ここの変数だけを使い、色や大きさを直接書かない。
-見た目は、濃い青緑の背景・シアンの文字・角ばった枠・Makinas フォント
-(KyarasuDailyTracker と、その元の Idisclosure#3 の配色)。
+見た目は、Rendalize(https://kyarasu0.github.io/RendalizeSharp2/)に寄せる:
+濃紺の背景とカード・オーロラのような背景の光・黄色いマーカー風の見出し・丸い角・Makinas フォント。
 
 構成
 1. 色: 背景 / ガラス / 境界 / 文字 / アクセント / 状態 / チャート
@@ -15,27 +15,27 @@
   color-scheme: dark;
 
   /* ===== 1. 色: 背景 ===== */
-  --color-bg: #001314;
-  --color-bg-elevated: #002729;
+  --color-bg: #0b1020;
+  --color-bg-elevated: #141b34;
 
   /* ===== 色: ガラス(半透明の面)と境界 ===== */
-  --color-surface: #3DE2F526;
-  --color-surface-hover: #3DE2F540;
-  --color-glass: #002729CC;
-  --color-border: #3DE2F540;
-  --color-border-strong: #3DE2F5;
+  --color-surface: #1c2547;
+  --color-surface-hover: #263262;
+  --color-glass: #141b34;
+  --color-border: #ffffff1f;
+  --color-border-strong: #5eead4;
 
   /* ===== 色: 文字 ===== */
-  --color-text: #3DE2F5;
-  --color-text-muted: #6fa3a3;
-  --color-text-faint: #4f8a8a;
+  --color-text: #e6ecff;
+  --color-text-muted: #9aa7cf;
+  --color-text-faint: #6b789f;
 
   /* ===== 色: アクセント(選択・主ボタン・リンク) ===== */
-  --color-accent: #3DE2F5;
-  --color-accent-hover: #7FEFFA;
-  --color-accent-soft: #3DE2F526;
-  --color-accent-border: #3DE2F580;
-  --color-on-accent: #001314;
+  --color-accent: #5eead4;
+  --color-accent-hover: #99f6e4;
+  --color-accent-soft: #5eead426;
+  --color-accent-border: #5eead480;
+  --color-on-accent: #0b1020;
 
   /* ===== 色: 状態(成功・注意・危険) ===== */
   --color-success: #6DFF2E;
@@ -46,6 +46,12 @@
   --color-danger: #FF3D3D;
   --color-danger-soft: #FF3D3D19;
   --color-danger-border: #FF3D3D66;
+
+  /* ===== 色: マーカー(見出しの下の黄色い線)とオーロラ(背景の光) ===== */
+  --color-marker: #fde04788;
+  --aurora-teal: #5eead466;
+  --aurora-pink: #f4729a40;
+  --aurora-blue: #6366f133;
 
   /* ===== 色: チャート(暗い面で、区別できる並び) ===== */
   --chart-1: #4ad295;
@@ -66,9 +72,9 @@
   --space-6: 2rem;
 
   /* ===== 角丸・影 ===== */
-  --radius-sm: 0;
-  --radius-lg: 0;
-  --shadow-focus: 0 0 6px #3DE2F580;
+  --radius-sm: 0.5rem;
+  --radius-lg: 0.75rem;
+  --shadow-focus: 0 0 0 3px #5eead440;
 
   /* ===== 3. 文字 ===== */
   --font-sans: "makinas4", system-ui, "Noto Sans JP", sans-serif;
@@ -83,6 +89,9 @@
   /* ===== 動き・重なり順 ===== */
   --duration-fast: 120ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --header-height: 3.5rem;
+  --selection-bar-height: 3.75rem;
   --z-header: 10;
+  --z-selection: 9;
   --z-tip: 20;
 }

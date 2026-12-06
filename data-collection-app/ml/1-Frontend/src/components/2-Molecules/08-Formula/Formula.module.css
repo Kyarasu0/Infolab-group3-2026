@@ -1,0 +1,30 @@
+.formula {
+    /* バックグラウンド設定 */
+    background-color: var(--color-bg);
+
+    /* 余白設定 */
+    padding: var(--space-3);
+
+    /* 装飾設定 */
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.title {
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.body {
+    /* 大きさ設定 */
+    overflow-x: auto;
+
+    /* 文字設定 */
+    font-size: var(--font-size-md);
+}
+
+.body :global(.katex-display) {
+    /* 余白設定 */
+    margin: var(--space-2) 0 0;
+}

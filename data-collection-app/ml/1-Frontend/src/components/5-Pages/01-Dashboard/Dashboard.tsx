@@ -1,7 +1,10 @@
-// 画面全体(1枚): ヘッダー → 実行状況 → シナリオ → 実験 → 記録 → 比較と学習曲線 → 散布図と誤差の分布 → データの概要 → モデルの構成
-import { useMemo } from "react";
+// 画面全体(1枚の縦スクロール): ヘッダー → 選択バー(固定) → 実行状況 → シナリオ一覧 → 入力・過程・出力 → モデルの構成
+//   → 調整用の値と評価(実験) → 結果(指標・学習曲線・散布図・誤差の分布) → 実験の記録 → データの概要
+// 個人用 / 全体用を切り替えたら、画面の中身を作り直す(別のサーバーのデータを読み直すため)
+import { useMemo, useState } from "react";
 
 import modes from "@shared/concept/modes.json";
+import { setApiTarget, type MlTarget } from "@/functions/api-client";
 import { bind } from "@/functions/cx";
 import layout from "@/styles/layout.module.css";
 import { Panel } from "../../1-Atoms/03-Panel/Panel";
@@ -12,6 +15,9 @@ import { ExistingRecordNotice } from "../../3-Organisms/05-ExistingRecordNotice/
 import { ExperimentForm } from "../../3-Organisms/03-ExperimentForm/ExperimentForm";
 import { RecordHistory } from "../../3-Organisms/04-RecordHistory/RecordHistory";
 import { RunStatus } from "../../3-Organisms/06-RunStatus/RunStatus";
+import { MetricsPanel } from "../../3-Organisms/13-MetricsPanel/MetricsPanel";
+import { PipelineView } from "../../3-Organisms/12-PipelineView/PipelineView";
+import { SelectionBar } from "../../3-Organisms/11-SelectionBar/SelectionBar";
 import { DataSummary } from "../../3-Organisms/10-DataSummary/DataSummary";
 import { ErrorDistributionPanel } from "../../3-Organisms/09-ErrorDistributionPanel/ErrorDistributionPanel";
 import { ScatterPanel } from "../../3-Organisms/08-ScatterPanel/ScatterPanel";
@@ -20,12 +26,20 @@ import { AppHeader } from "../../4-Templates/01-AppHeader/AppHeader";
 import styles from "./Dashboard.module.css";
 import { useDashboard } from "./useDashboard";
 import { useExperiments } from "./useExperiments";
+import { useScenarioParameters } from "./useScenarioParameters";
 import { useVisuals } from "./useVisuals";
 
 const cx = bind(layout, styles);
 
 export function Dashboard() {
+  const [target, setTarget] = useState<MlTarget>(__DEFAULT_ML_TARGET__);
+  setApiTarget(target);   // 子が最初にAPIを呼ぶ前に、見る ML を決めておく
+  return <DashboardBody key={target} target={target} onTargetChange={setTarget} />;
+}
+
+function DashboardBody({ target, onTargetChange }: { target: MlTarget; onTargetChange: (target: MlTarget) => void }) {
   const dashboard = useDashboard();
+  const scenarioParameters = useScenarioParameters(dashboard.selectedName);
   const scenarioNames = useMemo(() => dashboard.scenarios.map((scenario) => scenario.name), [dashboard.scenarios]);
   const experiments = useExperiments(scenarioNames, dashboard.job, dashboard.refreshJob, dashboard.setErrorMessage);
   const visuals = useVisuals(dashboard.selectedName, dashboard.scenarios, dashboard.job);
@@ -44,11 +58,15 @@ export function Dashboard() {
         canSwitch={!dashboard.isBusy}
         onSwitch={() => dashboard.switchMode(isTrainMode ? "predict" : "train")}
       />
+      <SelectionBar target={target} onTargetChange={onTargetChange} scenarios={dashboard.scenarios}
+        selectedName={dashboard.selectedName} onSelect={dashboard.select} />
       <main className={cx("page", "stack")}>
-        {dashboard.errorMessage && <p className={cx("error")}>{dashboard.errorMessage}</p>}
+        {dashboard.errorMessage && <p className={cx("error")}>{target === "global" ? "全体用ML" : "個人用ML"}: {dashboard.errorMessage}</p>}
         <RunStatus job={dashboard.job} />
         <ScenarioPanel scenarios={dashboard.scenarios} mode={dashboard.mode} isBusy={dashboard.isBusy}
           selectedName={dashboard.selectedName} onSelect={dashboard.select} onTrain={dashboard.train} onCompare={dashboard.compare} />
+        <PipelineView architecture={dashboard.architecture} parameters={scenarioParameters} descriptions={experiments.descriptions} />
+        <ArchitectureViewer architecture={dashboard.architecture} />
         <ExperimentForm
           scenarioNames={scenarioNames} scenarioName={experiments.scenarioName} onScenarioChange={experiments.setScenarioName}
           plans={experiments.plans} planName={experiments.planName} onPlanChange={experiments.setPlanName}
@@ -59,22 +77,22 @@ export function Dashboard() {
           <ExistingRecordNotice record={experiments.existingRecord} onShowRecord={experiments.showExistingRecord}
             onRerun={experiments.rerunExperiment} onClose={experiments.closeNotice} />
         )}
-        <RecordHistory records={experiments.records} selectedId={experiments.selectedRecordId}
-          onSelect={experiments.setSelectedRecordId} detail={experiments.recordDetail} />
+        <MetricsPanel scenarioName={dashboard.selectedName} metrics={dashboard.result?.metrics ?? null} />
         <div className={cx("grid2")}>
-          <CompareChart records={experiments.records} planName={experiments.planName} />
           <Panel>
             <LineChart title={lossTitle} xLabel="エポック " format={(value) => value.toFixed(4)}
               series={[{ name: "損失", color: "var(--chart-1)", values: lossValues }]} />
           </Panel>
+          <CompareChart records={experiments.records} planName={experiments.planName} />
         </div>
         <div className={cx("grid2")}>
           <ScatterPanel scenarioName={dashboard.selectedName} scatter={visuals.scatter.data} message={visuals.scatter.message} />
           <ErrorDistributionPanel scenarioName={dashboard.selectedName} distribution={visuals.errorDistribution.data}
             message={visuals.errorDistribution.message} />
         </div>
+        <RecordHistory records={experiments.records} selectedId={experiments.selectedRecordId}
+          onSelect={experiments.setSelectedRecordId} detail={experiments.recordDetail} />
         <DataSummary summary={visuals.dataSummary.data} message={visuals.dataSummary.message} />
-        <ArchitectureViewer architecture={dashboard.architecture} />
       </main>
     </>
   );
