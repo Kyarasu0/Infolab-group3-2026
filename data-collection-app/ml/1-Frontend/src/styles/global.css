@@ -25,8 +25,13 @@ body,
 }
 
 body {
-    /* バックグラウンド設定 */
+    /* バックグラウンド設定(オーロラのような光は、スクロールしても動かさない) */
     background-color: var(--color-bg);
+    background-image:
+        radial-gradient(60% 50% at 20% 15%, var(--aurora-teal), transparent),
+        radial-gradient(50% 50% at 80% 25%, var(--aurora-pink), transparent),
+        radial-gradient(60% 60% at 50% 90%, var(--aurora-blue), transparent);
+    background-attachment: fixed;
 
     /* 文字設定 */
     color: var(--color-text);
@@ -40,6 +45,15 @@ h2,
 h3 {
     /* 文字設定 */
     font-weight: normal;
+}
+
+/* 見出しの下に、蛍光ペンのような線を引く(Rendalize と同じ) */
+h2 {
+    /* バックグラウンド設定 */
+    background-image: linear-gradient(transparent 58%, var(--color-marker) 58%);
+
+    /* 要素配置設定 */
+    display: inline-block;
 }
 
 input,

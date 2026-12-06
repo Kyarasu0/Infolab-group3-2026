@@ -2,6 +2,9 @@
     /* バックグラウンド設定 */
     background-color: var(--color-glass);
 
+    /* 大きさ設定 */
+    min-height: var(--header-height);
+
     /* 要素配置設定 */
     position: sticky;
     top: 0;

@@ -3,6 +3,8 @@ export type Mode = "train" | "predict";
 
 export interface Metrics {
   accuracy: number;
+  macro_precision: number;
+  macro_recall: number;
   macro_f1: number;
   anomaly_detection_rate: number;
   normal_false_alarm_rate: number;
@@ -35,9 +37,13 @@ export interface LayerDescription {
   weight?: { shape: number[]; mean: number; std: number; min: number; max: number };
 }
 
+export interface PipelineStage { model: string; input?: string }
+
 export interface Architecture {
   scenario: string;
+  pipeline: PipelineStage[];
   input_dim: number;
+  feature_dim?: number;
   autoencoder?: {
     input_dim: number;
     latent_dim: number;

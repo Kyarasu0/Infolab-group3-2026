@@ -107,3 +107,12 @@ def test_グラフ用の値が作れる():
     summary = data_summary(data)
     assert summary["feature_count"] == 8 and len(summary["features"]["normal"]["mean"]) == 8
     assert summary["counts"]["stress"] == 80
+
+
+def test_指標に適合率と再現率が入る():
+    train, test = make_training_data().split(0.3, 0)
+    runner = ScenarioRunner(_fast(load_scenario("02-latent-to-svm")))
+    runner.fit(train)
+    metrics = runner.evaluate(test)
+    for name in ("accuracy", "macro_precision", "macro_recall", "macro_f1"):
+        assert 0.0 <= metrics[name] <= 1.0

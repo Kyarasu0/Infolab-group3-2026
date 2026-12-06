@@ -1,0 +1,89 @@
+.muted {
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.flow {
+    /* 要素配置設定 */
+    display: flex;
+    flex-direction: column;
+
+    /* 余白設定 */
+    gap: var(--space-5);
+}
+
+.stage {
+    /* バックグラウンド設定 */
+    background-color: var(--color-bg-elevated);
+
+    /* 要素配置設定 */
+    position: relative;
+
+    /* 余白設定 */
+    padding: var(--space-4);
+
+    /* 装飾設定 */
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+/* モデルの間に、下向きの矢印を置く */
+.stage + .stage::before {
+    /* 要素配置設定 */
+    position: absolute;
+    top: calc(var(--space-5) * -1);
+    left: 50%;
+
+    /* 文字設定 */
+    color: var(--color-accent);
+    content: "↓";
+    font-size: var(--font-size-lg);
+    line-height: var(--space-5);
+}
+
+.stageTitle {
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+}
+
+.sub {
+    /* 余白設定 */
+    margin-top: var(--space-3);
+
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: normal;
+}
+
+.io {
+    /* 要素配置設定 */
+    display: grid;
+    grid-template-columns: max-content 1fr;
+
+    /* 余白設定 */
+    margin-top: var(--space-2);
+    gap: var(--space-1) var(--space-4);
+}
+
+.io dt {
+    /* 文字設定 */
+    color: var(--color-accent);
+}
+
+.io ul,
+.params {
+    /* 余白設定 */
+    padding-left: var(--space-5);
+}
+
+.formulas {
+    /* 要素配置設定 */
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+
+    /* 余白設定 */
+    margin-top: var(--space-2);
+    gap: var(--space-3);
+}
