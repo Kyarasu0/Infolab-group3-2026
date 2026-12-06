@@ -132,3 +132,42 @@
     font-size: var(--font-size-xs);
     font-weight: normal;
 }
+
+.sectionTitle {
+    /* 余白設定 */
+    margin-top: var(--space-4);
+
+    /* 文字設定 */
+    font-size: var(--font-size-md);
+}
+
+.counts {
+    /* 大きさ設定 */
+    border-collapse: collapse;
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.counts th,
+.counts td {
+    /* 余白設定 */
+    padding: var(--space-1) var(--space-3);
+
+    /* 文字設定 */
+    text-align: left;
+}
+
+.rules {
+    /* 余白設定 */
+    margin-top: var(--space-3);
+
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.rules ul {
+    /* 余白設定 */
+    padding-left: var(--space-5);
+}

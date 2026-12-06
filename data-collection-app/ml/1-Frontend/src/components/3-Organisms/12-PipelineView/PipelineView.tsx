@@ -4,13 +4,23 @@ import { chainOf } from "@/functions/model-chain";
 import { formulasOf } from "@/functions/model-formulas";
 import { Panel } from "../../1-Atoms/03-Panel/Panel";
 import { FunctionChain } from "../../2-Molecules/11-FunctionChain/FunctionChain";
+import { Button } from "../../1-Atoms/01-Button/Button";
+import { ParameterField } from "../../2-Molecules/04-ParameterField/ParameterField";
 import { Formula } from "../../2-Molecules/08-Formula/Formula";
 import styles from "./PipelineView.module.css";
 
 interface PipelineViewProps {
   architecture: Architecture | null;
-  parameters: ParameterSet | null;
+  parameters: ParameterSet | null;       // 学習に使った値(関数の図に使う)
   descriptions: ParameterDescriptions | null;
+  texts: Record<string, Record<string, string>>;   // 画面で直している値
+  originalTexts: Record<string, Record<string, string>>;
+  onChange: (model: string, key: string, text: string) => void;
+  onReset: () => void;
+  onLearn: () => void;
+  changed: boolean;
+  error: string | null;
+  canLearn: boolean;
 }
 
 const INPUT_LABELS: Record<string, string> = {
@@ -51,7 +61,7 @@ function outputsOf(stage: PipelineStage, architecture: Architecture): string[] {
 function StageCard({ stage, index, ...context }: PipelineViewProps & { stage: PipelineStage; index: number; architecture: Architecture }) {
   const { architecture, parameters, descriptions } = context;
   const input = stage.input ?? "raw";
-  const modelParameters = Object.entries(parameters?.[stage.model] ?? {});
+  const modelParameters = Object.entries(context.texts[stage.model] ?? {});
   return (
     <article className={styles.stage}>
       <h3 className={styles.stageTitle}>{index + 1}. {descriptions?.[stage.model]?.model.label ?? stage.model}</h3>
@@ -71,14 +81,16 @@ function StageCard({ stage, index, ...context }: PipelineViewProps & { stage: Pi
           {stage.io && stage.io.outputs.length > 0 && <p className={styles.muted}>次のモデルへ渡す名前: {stage.io.outputs.join(", ")}</p>}
         </dd>
       </dl>
-      <h4 className={styles.sub}>調整用の値</h4>
-      <ul className={styles.params}>
-        {modelParameters.map(([name, value]) => (
-          <li key={name} title={descriptions?.[stage.model]?.parameters[name]?.description}>
-            {descriptions?.[stage.model]?.parameters[name]?.label ?? name}({name}) = <strong>{String(value)}</strong>
-          </li>
+      <h4 className={styles.sub}>調整用の値(直接直せます。直した欄は色が変わります)</h4>
+      <div className={styles.params}>
+        {modelParameters.map(([name, text]) => (
+          <div key={name} className={text !== context.originalTexts[stage.model]?.[name] ? styles.edited : undefined}>
+            <ParameterField name={name} label={descriptions?.[stage.model]?.parameters[name]?.label ?? name}
+              description={descriptions?.[stage.model]?.parameters[name]?.description} text={text}
+              onChange={(next) => context.onChange(stage.model, name, next)} />
+          </div>
         ))}
-      </ul>
+      </div>
       <h4 className={styles.sub}>過程(通る関数。マウスを乗せると説明)</h4>
       <FunctionChain steps={chainOf(stage.model, architecture, parameters)} />
       <details className={styles.details}>
@@ -91,7 +103,8 @@ function StageCard({ stage, index, ...context }: PipelineViewProps & { stage: Pi
   );
 }
 
-export function PipelineView({ architecture, parameters, descriptions }: PipelineViewProps) {
+export function PipelineView(props: PipelineViewProps) {
+  const { architecture } = props;
   if (!architecture) {
     return <Panel><h2>入力・過程・出力</h2><p className={styles.muted}>学習済みのシナリオを選ぶと、モデルごとの入力・計算・出力を表示します</p></Panel>;
   }
@@ -99,10 +112,17 @@ export function PipelineView({ architecture, parameters, descriptions }: Pipelin
     <Panel>
       <h2>入力・過程・出力({architecture.scenario})</h2>
       <p className={styles.muted}>モデルは、上から順に動きます。前のモデルの出力が、次のモデルの入力になります。</p>
+      <div className={styles.actions}>
+        <Button disabled={!props.canLearn || props.error !== null} onClick={props.onLearn}>
+          {props.changed ? "直した値で学習する" : "この値で学習し直す"}
+        </Button>
+        {props.changed && <Button onClick={props.onReset}>直した値を戻す</Button>}
+        {props.error && <span className={styles.errorText}>{props.error}</span>}
+        <span className={styles.muted}>学習すると、このシナリオの学習済みモデルと、上の成功率が置き換わります(.md の値は変わりません)</span>
+      </div>
       <div className={styles.flow}>
         {architecture.pipeline.map((stage, index) => (
-          <StageCard key={`${stage.model}-${index}`} stage={stage} index={index} architecture={architecture}
-            parameters={parameters} descriptions={descriptions} />
+          <StageCard key={`${stage.model}-${index}`} stage={stage} index={index} {...props} architecture={architecture} />
         ))}
       </div>
     </Panel>

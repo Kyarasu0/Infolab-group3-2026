@@ -25,7 +25,7 @@ def post_learn(request: TrainRequest) -> dict:
             raise ValueError(selection.reason)
         path.parent.mkdir(parents=True, exist_ok=True)
         selection.data.to_npz(path)
-        result = training_service.train_scenario(request.scenario, on_epoch)
+        result = training_service.train_scenario(request.scenario, on_epoch, request.parameters)
         if user_id is None:
             prediction_service.forget_runner(request.scenario)
         return {**result, "user_id": user_id, "saved_to": str(folder)}

@@ -4,15 +4,13 @@
 import { useMemo } from "react";
 
 import modes from "@shared/concept/modes.json";
-import { setApiTarget, type MlTarget } from "@/functions/api-client";
+import { setApiTarget, startLearning, type MlTarget } from "@/functions/api-client";
 import { bind } from "@/functions/cx";
 import layout from "@/styles/layout.module.css";
 import { Panel } from "../../1-Atoms/03-Panel/Panel";
 import { LineChart } from "../../2-Molecules/02-LineChart/LineChart";
 import { ArchitectureViewer } from "../../3-Organisms/02-ArchitectureViewer/ArchitectureViewer";
 import { CompareChart } from "../../3-Organisms/07-CompareChart/CompareChart";
-import { ExistingRecordNotice } from "../../3-Organisms/05-ExistingRecordNotice/ExistingRecordNotice";
-import { ExperimentForm } from "../../3-Organisms/03-ExperimentForm/ExperimentForm";
 import { RecordHistory } from "../../3-Organisms/04-RecordHistory/RecordHistory";
 import { GlobalModePanel } from "../../3-Organisms/14-GlobalModePanel/GlobalModePanel";
 import { RunStatus } from "../../3-Organisms/06-RunStatus/RunStatus";
@@ -23,12 +21,12 @@ import { SelectionBar } from "../../3-Organisms/11-SelectionBar/SelectionBar";
 import { DataSummary } from "../../3-Organisms/10-DataSummary/DataSummary";
 import { ErrorDistributionPanel } from "../../3-Organisms/09-ErrorDistributionPanel/ErrorDistributionPanel";
 import { ScatterPanel } from "../../3-Organisms/08-ScatterPanel/ScatterPanel";
-import { ScenarioPanel } from "../../3-Organisms/01-ScenarioPanel/ScenarioPanel";
 import { AppHeader } from "../../4-Templates/01-AppHeader/AppHeader";
 import styles from "./Dashboard.module.css";
 import { useDashboard } from "./useDashboard";
 import { useExperiments } from "./useExperiments";
 import { useGlobalModes } from "./useGlobalModes";
+import { useParameterEdits } from "./useParameterEdits";
 import { useScenarioParameters } from "./useScenarioParameters";
 import { useVisuals } from "./useVisuals";
 
@@ -44,6 +42,8 @@ export function Dashboard() {
 function DashboardBody({ target }: { target: MlTarget }) {
   const dashboard = useDashboard();
   const scenarioParameters = useScenarioParameters(dashboard.selectedName);
+  const base = dashboard.result?.parameters ?? scenarioParameters;   // 学習に使った値があればそれ、なければ .md の値
+  const edits = useParameterEdits(base);
   const scenarioNames = useMemo(() => dashboard.scenarios.map((scenario) => scenario.name), [dashboard.scenarios]);
   const experiments = useExperiments(scenarioNames, dashboard.job, dashboard.refreshJob, dashboard.setErrorMessage);
   const visuals = useVisuals(dashboard.selectedName, dashboard.scenarios, dashboard.job);
@@ -78,21 +78,12 @@ function DashboardBody({ target }: { target: MlTarget }) {
             onDetectionScenarioChange={globalModes.selectDetectionScenario} onLearn={globalModes.learn} isBusy={dashboard.isBusy} />
         )}
         <RunStatus job={dashboard.job} />
-        <FlowDiagram architecture={dashboard.architecture} perModel={dashboard.result?.per_model} scenarioName={dashboard.selectedName} />
-        <ScenarioPanel scenarios={dashboard.scenarios} mode={dashboard.mode} isBusy={dashboard.isBusy}
-          selectedName={dashboard.selectedName} onSelect={dashboard.select} onTrain={dashboard.train} onCompare={dashboard.compare} />
-        <PipelineView architecture={dashboard.architecture} parameters={scenarioParameters} descriptions={experiments.descriptions} />
+        <FlowDiagram architecture={dashboard.architecture} perModel={dashboard.result?.per_model} data={dashboard.result?.data} scenarioName={dashboard.selectedName} />
+        <PipelineView architecture={dashboard.architecture} parameters={base} descriptions={experiments.descriptions}
+          texts={edits.texts} originalTexts={edits.original} onChange={edits.change} onReset={edits.reset}
+          changed={edits.changed} error={edits.error} canLearn={isTrainMode && !dashboard.isBusy && dashboard.selectedName !== null}
+          onLearn={() => dashboard.selectedName && dashboard.startJob(() => startLearning(dashboard.selectedName!, edits.changed ? edits.overrides : undefined))} />
         <ArchitectureViewer architecture={dashboard.architecture} />
-        <ExperimentForm
-          scenarioNames={scenarioNames} scenarioName={experiments.scenarioName} onScenarioChange={experiments.setScenarioName}
-          plans={experiments.plans} planName={experiments.planName} onPlanChange={experiments.setPlanName}
-          descriptions={experiments.descriptions} parameterTexts={experiments.parameterTexts}
-          onParameterChange={experiments.changeParameter} note={experiments.note} onNoteChange={experiments.setNote}
-          canRun={isTrainMode && !dashboard.isBusy && experiments.scenarioName !== ""} onRun={experiments.runExperiment} />
-        {experiments.existingRecord && (
-          <ExistingRecordNotice record={experiments.existingRecord} onShowRecord={experiments.showExistingRecord}
-            onRerun={experiments.rerunExperiment} onClose={experiments.closeNotice} />
-        )}
         <MetricsPanel scenarioName={dashboard.selectedName} metrics={dashboard.result?.metrics ?? null} />
         <div className={cx("grid2")}>
           <Panel>

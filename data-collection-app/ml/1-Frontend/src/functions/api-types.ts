@@ -58,9 +58,12 @@ export interface Architecture {
   clustering: Record<string, { method: string; cluster_count: number }>;
 }
 
+// 窓の件数(通常・異常。異常は状態ごと)
+export interface DataCounts { windows: number; normal: number; abnormal: number; by_state: Record<string, number> }
+
 // モデル単体の成功率(ほかのモデルの判定を通さずに測った値)
 export interface PerModelMetrics {
-  detector?: { model: "autoencoder" | "dagmm"; detection_rate: number; false_alarm_rate: number; roc_auc: number; n_abnormal: number; n_normal: number };
+  detector?: { model: "autoencoder" | "dagmm"; accuracy: number; balanced_accuracy: number; detection_rate: number; false_alarm_rate: number; roc_auc: number; n_abnormal: number; n_normal: number };
   svm?: { accuracy: number; macro_f1: number; n: number };
   clustering?: { per_state: Record<string, { silhouette: number | null; windows: number; clusters: number }> };
 }
@@ -68,6 +71,8 @@ export interface PerModelMetrics {
 export interface ScenarioResult {
   history: { autoencoder_loss: number[] };
   metrics: Metrics;
+  data?: { total: DataCounts; train: DataCounts; test: DataCounts };   // 学習に使ったデータの件数
+  parameters?: ParameterSet;     // 学習に使った調整用の値
   per_model?: PerModelMetrics;   // 古い結果には無い(学習し直すと出る)
 }
 

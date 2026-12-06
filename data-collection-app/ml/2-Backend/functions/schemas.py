@@ -10,6 +10,7 @@ class ModeRequest(BaseModel):
 
 class TrainRequest(BaseModel):
     scenario: str
+    parameters: Optional[dict] = None   # {モデル名: {パラメータ名: 値}}。画面で直した値で学習するとき
 
 
 class PredictRequest(BaseModel):
