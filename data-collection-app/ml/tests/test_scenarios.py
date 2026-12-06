@@ -116,3 +116,13 @@ def test_指標に適合率と再現率が入る():
     metrics = runner.evaluate(test)
     for name in ("accuracy", "macro_precision", "macro_recall", "macro_f1"):
         assert 0.0 <= metrics[name] <= 1.0
+
+
+def test_評価用のデータが少なくても_指標は計算できる():
+    import numpy as np
+    from scenarios.evaluation_metrics import compute_metrics
+    x = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]])
+    predictions = [{"state": "fatigue"}] * 3
+    # サンプル3つ・クラスタ3つ(シルエット係数は求められない)でも、エラーにせず None にする
+    metrics = compute_metrics(predictions, np.array(["fatigue"] * 3), [{"state": "normal"}], {"fatigue": (x, [0, 1, 2])})
+    assert metrics["cluster_silhouette"] is None

@@ -67,3 +67,16 @@ def test_SVMは_1個しかないクラスがあっても学習でき_確率は�
     assert svm.predict(x[:1]) == ["a"]
     assert svm.predict_proba(x[:1])[0] == {"a": 1.0, "b": 0.0, "c": 0.0}
     assert svm.describe()["total_support_vectors"] > 0
+
+
+def test_状態が1種類だけでも_SVMは学習でき_その状態を返す(tmp_path):
+    import numpy as np
+    from models.svm.svm_classifier import SvmClassifier
+    x = np.random.default_rng(0).normal(0, 1, (20, 4))
+    model = SvmClassifier()
+    model.fit(x, np.array(["fatigue"] * 20))
+    assert model.predict(x[:3]) == ["fatigue"] * 3
+    assert model.predict_proba(x[:2]) == [{"fatigue": 1.0}, {"fatigue": 1.0}]
+    assert model.describe()["classes"] == ["fatigue"] and "1種類" in model.describe()["note"]
+    model.save(tmp_path / "svm.joblib")
+    assert SvmClassifier.load(tmp_path / "svm.joblib").predict(x[:1]) == ["fatigue"]

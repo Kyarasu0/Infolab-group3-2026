@@ -1,7 +1,7 @@
 // 画面全体(1枚の縦スクロール): ヘッダー → 選択バー(固定) → 実行状況 → シナリオ一覧 → 入力・過程・出力 → モデルの構成
 //   → 調整用の値と評価(実験) → 結果(指標・学習曲線・散布図・誤差の分布) → 実験の記録 → データの概要
-// 個人用 / 全体用を切り替えたら、画面の中身を作り直す(別のサーバーのデータを読み直すため)
-import { useMemo, useState } from "react";
+// どの ML(個人用 / 全体用)を見るかは、起動したサーバーで決まる(ML_ROLE。全体用のときだけ、3つのモードのパネルが出る)
+import { useMemo } from "react";
 
 import modes from "@shared/concept/modes.json";
 import { setApiTarget, type MlTarget } from "@/functions/api-client";
@@ -33,13 +33,14 @@ import { useVisuals } from "./useVisuals";
 
 const cx = bind(layout, styles);
 
+const TARGET: MlTarget = __DEFAULT_ML_TARGET__;
+
 export function Dashboard() {
-  const [target, setTarget] = useState<MlTarget>(__DEFAULT_ML_TARGET__);
-  setApiTarget(target);   // 子が最初にAPIを呼ぶ前に、見る ML を決めておく
-  return <DashboardBody key={target} target={target} onTargetChange={setTarget} />;
+  setApiTarget(TARGET);   // 子が最初にAPIを呼ぶ前に、見る ML を決めておく
+  return <DashboardBody target={TARGET} />;
 }
 
-function DashboardBody({ target, onTargetChange }: { target: MlTarget; onTargetChange: (target: MlTarget) => void }) {
+function DashboardBody({ target }: { target: MlTarget }) {
   const dashboard = useDashboard();
   const scenarioParameters = useScenarioParameters(dashboard.selectedName);
   const scenarioNames = useMemo(() => dashboard.scenarios.map((scenario) => scenario.name), [dashboard.scenarios]);
@@ -64,7 +65,7 @@ function DashboardBody({ target, onTargetChange }: { target: MlTarget; onTargetC
         canSwitch={!dashboard.isBusy}
         onSwitch={() => dashboard.switchMode(isTrainMode ? "predict" : "train")}
       />
-      <SelectionBar target={target} onTargetChange={onTargetChange} scenarios={dashboard.scenarios}
+      <SelectionBar scenarios={dashboard.scenarios}
         selectedName={dashboard.selectedName} onSelect={dashboard.select} />
       <main className={cx("page", "stack")}>
         {dashboard.errorMessage && <p className={cx("error")}>{target === "global" ? "全体用ML" : "個人用ML"}: {dashboard.errorMessage}</p>}
