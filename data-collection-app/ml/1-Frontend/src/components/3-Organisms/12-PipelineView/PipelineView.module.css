@@ -87,3 +87,12 @@
     margin-top: var(--space-2);
     gap: var(--space-3);
 }
+
+.details {
+    /* 余白設定 */
+    margin-top: var(--space-3);
+
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}

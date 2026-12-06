@@ -129,6 +129,45 @@ class ScenarioRunner:
             predictions, test_data.labels, normal_predictions, cluster_materials
         )
 
+    def evaluate_per_model(self, test_data: TrainingData) -> dict:
+        """モデル単体の成功率(ほかのモデルの判定を通さずに、そのモデルだけで測る)
+
+        detector(AE / DAGMM): 通常と異常を見分けられるか(異常を見つけた割合・通常の誤検出・ROC-AUC)
+        svm: 異常な窓の、状態の正解率とF1(乖離ゲートを通さず、全部の異常な窓を判定させる)
+        clustering: 状態ごとの、サブタイプの分かれ具合(シルエット係数)
+        """
+        from sklearn.metrics import accuracy_score, f1_score, roc_auc_score, silhouette_score
+        result = {}
+        abnormal, normal = test_data.labeled_x, test_data.normal_x
+        detector = self.detector
+        if detector is not None and len(abnormal) and len(normal):
+            def scores(x):
+                x = self.autoencoder_input(x)
+                return detector.reconstruction_error(x) if detector is self.autoencoder else detector.anomaly_scores(x)
+            abnormal_scores, normal_scores = scores(abnormal), scores(normal)
+            result["detector"] = {
+                "model": "autoencoder" if detector is self.autoencoder else "dagmm",
+                "detection_rate": float(detector.is_anomalous(self.autoencoder_input(abnormal)).mean()),
+                "false_alarm_rate": float(detector.is_anomalous(self.autoencoder_input(normal)).mean()),
+                "roc_auc": float(roc_auc_score([0] * len(normal) + [1] * len(abnormal), np.concatenate([normal_scores, abnormal_scores]))),
+                "n_abnormal": int(len(abnormal)), "n_normal": int(len(normal)),
+            }
+        if self.svm is not None and len(abnormal):
+            predicted = self.svm.predict(self.feature_sets(abnormal)[self.input_of("svm")])
+            result["svm"] = {"accuracy": float(accuracy_score(test_data.labels, predicted)),
+                             "macro_f1": float(f1_score(test_data.labels, predicted, average="macro", zero_division=0)),
+                             "n": int(len(abnormal))}
+        if self.clusterings and len(abnormal):
+            features = self.feature_sets(abnormal)[self.input_of("clustering")]
+            per_state = {}
+            for label, model in self.clusterings.items():
+                rows = test_data.labels == label
+                clusters = model.predict(features[rows]) if rows.any() else []
+                silhouette = (float(silhouette_score(features[rows], clusters)) if 2 <= len(set(clusters)) < int(rows.sum()) else None)
+                per_state[label] = {"silhouette": silhouette, "windows": int(rows.sum()), "clusters": int(model.describe()["cluster_count"])}
+            result["clustering"] = {"per_state": per_state}
+        return result
+
     def describe_architecture(self, include_values: bool = False) -> dict:
         """シナリオ全体の構成(各モデルの層・パラメータ量)を返す"""
         # 1. 学習済みのモデルだけ、構成を説明する

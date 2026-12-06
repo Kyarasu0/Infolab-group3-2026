@@ -40,11 +40,12 @@ def train_scenario(name: str, on_epoch=None, overrides: dict = None) -> dict:
     runner = ScenarioRunner(_apply_overrides(load_scenario(name), overrides))
     history = runner.fit(train, on_epoch)
     metrics = runner.evaluate(test)
+    per_model = runner.evaluate_per_model(test)
 
     # 3. モデル・構成JSON・学習曲線・指標を保存する
     runner.save(artifacts_dir() / name)
-    save_json({"history": history, "metrics": metrics}, artifacts_dir() / name / "result.json")
-    return {"scenario": name, "metrics": metrics}
+    save_json({"history": history, "metrics": metrics, "per_model": per_model}, artifacts_dir() / name / "result.json")
+    return {"scenario": name, "metrics": metrics, "per_model": per_model}
 
 
 def _apply_overrides(scenario: dict, overrides: dict = None) -> dict:

@@ -126,3 +126,18 @@ def test_評価用のデータが少なくても_指標は計算できる():
     # サンプル3つ・クラスタ3つ(シルエット係数は求められない)でも、エラーにせず None にする
     metrics = compute_metrics(predictions, np.array(["fatigue"] * 3), [{"state": "normal"}], {"fatigue": (x, [0, 1, 2])})
     assert metrics["cluster_silhouette"] is None
+
+
+def test_モデル単体の成功率が出る():
+    train, test = make_training_data().split(0.3, 0)
+    ae_runner = ScenarioRunner(_fast(load_scenario("01-decoded-to-svm")))
+    ae_runner.fit(train)
+    per_model = ae_runner.evaluate_per_model(test)
+    assert per_model["detector"]["model"] == "autoencoder"
+    assert per_model["detector"]["roc_auc"] > 0.9 and per_model["detector"]["detection_rate"] > 0.8
+    assert 0 <= per_model["detector"]["false_alarm_rate"] < 0.3
+    assert per_model["svm"]["accuracy"] > 0.7                      # ゲートを通さず、SVM だけで測った値
+    assert set(per_model["clustering"]["per_state"]) == {"stress", "fatigue"}
+    baseline = ScenarioRunner(load_scenario("04-raw-svm-baseline"))
+    baseline.fit(train)
+    assert "detector" not in baseline.evaluate_per_model(test)      # AE・DAGMM が無いシナリオには、乖離の項目が無い

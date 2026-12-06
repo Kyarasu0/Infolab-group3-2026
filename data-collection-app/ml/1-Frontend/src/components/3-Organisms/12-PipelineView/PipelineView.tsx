@@ -1,7 +1,9 @@
 // 入力 → 過程 → 出力: シナリオのモデルを順に並べ、各モデルに入るもの・計算(数式とパラメータ)・出るものを見せる
 import type { Architecture, ParameterDescriptions, ParameterSet, PipelineStage } from "@/functions/api-types";
+import { chainOf } from "@/functions/model-chain";
 import { formulasOf } from "@/functions/model-formulas";
 import { Panel } from "../../1-Atoms/03-Panel/Panel";
+import { FunctionChain } from "../../2-Molecules/11-FunctionChain/FunctionChain";
 import { Formula } from "../../2-Molecules/08-Formula/Formula";
 import styles from "./PipelineView.module.css";
 
@@ -77,10 +79,14 @@ function StageCard({ stage, index, ...context }: PipelineViewProps & { stage: Pi
           </li>
         ))}
       </ul>
-      <h4 className={styles.sub}>過程(計算)</h4>
-      <div className={styles.formulas}>
-        {formulasOf(stage.model, parameters).map((formula) => <Formula key={formula.title} {...formula} />)}
-      </div>
+      <h4 className={styles.sub}>過程(通る関数。マウスを乗せると説明)</h4>
+      <FunctionChain steps={chainOf(stage.model, architecture, parameters)} />
+      <details className={styles.details}>
+        <summary>数式で見る</summary>
+        <div className={styles.formulas}>
+          {formulasOf(stage.model, parameters).map((formula) => <Formula key={formula.title} {...formula} />)}
+        </div>
+      </details>
     </article>
   );
 }
