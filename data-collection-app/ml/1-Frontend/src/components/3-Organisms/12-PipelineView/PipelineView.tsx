@@ -53,8 +53,17 @@ function StageCard({ stage, index, ...context }: PipelineViewProps & { stage: Pi
         <dt>入力</dt>
         <dd>{stage.model === "autoencoder" ? `通常の特徴量(${architecture.autoencoder?.input_dim ?? architecture.input_dim}次元)`
           : `${INPUT_LABELS[input] ?? input}(${inputDimension(input, architecture)}次元)`}</dd>
+        {stage.io && (
+          <>
+            <dt>答え</dt>
+            <dd>{stage.io.labels ? `${stage.io.labels.join("・")}(教師あり)` : "なし(教師なし)"}</dd>
+          </>
+        )}
         <dt>出力</dt>
-        <dd><ul>{outputsOf(stage, architecture).map((text) => <li key={text}>{text}</li>)}</ul></dd>
+        <dd>
+          <ul>{outputsOf(stage, architecture).map((text) => <li key={text}>{text}</li>)}</ul>
+          {stage.io && stage.io.outputs.length > 0 && <p className={styles.muted}>次のモデルへ渡す名前: {stage.io.outputs.join(", ")}</p>}
+        </dd>
       </dl>
       <h4 className={styles.sub}>調整用の値</h4>
       <ul className={styles.params}>
