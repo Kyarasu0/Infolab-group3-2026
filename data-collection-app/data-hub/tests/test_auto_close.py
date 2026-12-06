@@ -88,3 +88,27 @@ def test_休憩から再開した直後は_前の窓が古くても終了しな�
         {"name": "ac_resume", "started": started.isoformat() + "+00:00"}), encoding="utf-8")
     assert survey.auto_close(db) == []
     db.close()
+
+
+def test_長い休憩から再開した直後_準備の途中でも終了しない(env):
+    """12/6 夕食の休憩（30分以上）のあと再開を押したら、準備の約40秒の間に自動終了された"""
+    import calibration
+    db = SessionLocal()
+    s = make_session(db, "ac_dinner", minutes_ago=120)
+    add_window(db, "ac_dinner", 75, n_events=250)          # 夕食の前まで打っていた
+    # 再開を押した：休憩の印は消え（rest.json に無い）、準備が始まったところ。計測の開始時刻はまだ書かれていない
+    calibration.mark_preparing("ac_dinner")
+    assert survey.auto_close(db) == []
+    db.refresh(s)
+    assert s.status == "active" and env["stopped"] == []
+    db.close()
+
+
+def test_準備が途中のまま止まっていたら_いつまでも作業中にはしない(env, monkeypatch):
+    import calibration
+    db = SessionLocal()
+    s = make_session(db, "ac_stuck", minutes_ago=120)
+    calibration.mark_preparing("ac_stuck")
+    calibration._status["ac_stuck"]["since"] -= 100 * 60   # 100分前に準備を始めたまま、終わっていない
+    assert survey.auto_close(db) and env["stopped"] == ["ac_stuck"]
+    db.close()

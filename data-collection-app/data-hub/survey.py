@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import collect_control_by_Kyarasu   # 追加理由: 作業の開始・終了のボタンで、collect.py の計測を動かすため
+import calibration                # 追加理由(林): 準備の途中を「作業している」とみなすため
 import collect_import
 import ml_forward_by_Kyarasu      # 追加理由: 作業と答えを、個人用ML へ送るため
 import notifier
@@ -358,6 +359,7 @@ def last_activity(db: Session, s: WorkSession) -> datetime:
     作業中に、最後に「作業していた」と分かる時刻（UTC）。
     次のうち、一番新しいもの：
       ・作業の開始、休憩時の答え、計測を（再び）始めた時刻
+      ・計測の準備をしている間（休憩から再開したとき、準備が終わるまで開始時刻が記録されないため）
       ・raw_sender.py の10秒ごとの集計値で、打っていた10秒の終わり
       ・collect.py の5分の窓で、打鍵が COLLECT_MIN_EVENTS 回以上あった窓の終わり
     以前は raw_sender.py の集計値だけを見ていたため、collect.py で計測していると集計値が来ず、
@@ -374,6 +376,9 @@ def last_activity(db: Session, s: WorkSession) -> datetime:
     started = _collect_started_at(s.user_id)
     if started and started >= s.started_at:
         times.append(started)
+    seen = calibration.last_seen(s.user_id)      # 休憩から再開した直後（準備の約40秒）に、自動終了しないように
+    if seen and seen >= s.started_at:
+        times.append(seen)
     return max(times)
 
 
