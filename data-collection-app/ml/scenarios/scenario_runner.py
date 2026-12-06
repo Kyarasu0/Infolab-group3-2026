@@ -205,6 +205,10 @@ class ScenarioRunner:
         """乖離(異常)を測るモデル。AE があれば AE、なければ DAGMM、どちらも無ければ None"""
         return self.autoencoder or self.dagmm
 
+    def prepare_input(self, x) -> np.ndarray:
+        """予測と同じ前処理(欠損を学習時の中央値で埋める)をした入力を返す。別のモデルへ渡すときに使う"""
+        return self._fill_missing(as_2d_array(x, allow_missing=True))
+
     def autoencoder_input(self, x):
         """AE が見る部分(先頭の「問題データ」の列だけ)"""
         x = as_2d_array(x)

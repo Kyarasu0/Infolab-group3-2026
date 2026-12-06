@@ -51,3 +51,16 @@ class ScopeRequest(BaseModel):
 
 class DetectionRequest(BaseModel):
     scenario: str                   # 検知モードで使う、1つのシナリオ
+
+
+class PredictWindowsRequest(BaseModel):
+    user_id: str
+    session_id: Optional[int] = None
+    windows: List[dict]                      # /api/ingest/windows と同じ形(windows.csv の行)
+    notify_url: Optional[str] = None         # 異常と判定したら、ここへ通知する(省略なら、通知しない)
+
+
+class SubtypeRequest(BaseModel):
+    state: str                               # 個人用MLが判定した状態(fatigue / stress / both)
+    samples: List[Any]                       # 問題データの列(feature_keys の順)。1サンプル=1次元配列
+    feature_keys: Optional[List[str]] = None # 送る側の列の名前。全体用の学習と違えば409
