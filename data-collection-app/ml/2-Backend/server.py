@@ -20,7 +20,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from functions import process_loader
 from functions.api_list_loader import load_api_list
 from functions.api_registry import register_apis
-from functions.backend_settings import ALLOWED_ORIGINS, ORCHESTRATOR_ENABLED
+from functions.backend_settings import (ALLOWED_ORIGINS, FORWARD_INTERVAL_SEC, GLOBAL_URL, ORCHESTRATOR_ENABLED,
+                                        ROLE, USER_ID)
+from functions.global_forwarder import GlobalForwarder
 
 
 @asynccontextmanager
@@ -28,7 +30,15 @@ async def lifespan(app: FastAPI):
     # 起動したら、作業終了を見て学習を始める見張りを動かす(止まるときに止める)
     if ORCHESTRATOR_ENABLED:
         process_loader.get_orchestrator().start()
+
+    # 個人用で、送り先(ML_GLOBAL_URL)があれば、終了した作業のデータを、全体用MLへ送る見張りも動かす
+    forwarder = None
+    if ROLE == "personal" and GLOBAL_URL:
+        forwarder = GlobalForwarder(GLOBAL_URL, USER_ID, FORWARD_INTERVAL_SEC)
+        forwarder.start()
     yield
+    if forwarder:
+        forwarder.stop()
     process_loader.reset_orchestrator()
 
 

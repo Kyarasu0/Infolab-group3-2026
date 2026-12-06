@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS answers (
     extras_json TEXT, PRIMARY KEY (session_id, phase, answered_at_ms));
 CREATE TABLE IF NOT EXISTS processed_sessions (
     session_id INTEGER PRIMARY KEY, processed_at TEXT NOT NULL, outcome TEXT);
+CREATE TABLE IF NOT EXISTS forwarded_sessions (
+    session_id INTEGER PRIMARY KEY, forwarded_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions (user_id);
 """
 ANSWER_KEYS = ("phase", "answered_at_ms", "fatigue", "stress")
@@ -147,3 +149,22 @@ def list_windows(user_id: Optional[str] = None) -> list:
         query, args = query + " WHERE user_id = ?", (user_id,)
     with _connect() as db:
         return [{"user_id": u, **json.loads(v)} for u, v in db.execute(query + " ORDER BY window_start", args)]
+
+
+def unforwarded_ended_sessions(user_id: Optional[str] = None) -> list:
+    """終了したのに、まだ全体用MLへ送っていない作業(作業の項目と、答えつき。開始の古い順)"""
+    query = ("SELECT session_id, user_id, task_type, started_at_ms, ended_at_ms, status, end_reason FROM sessions "
+             "WHERE status = 'ended' AND session_id NOT IN (SELECT session_id FROM forwarded_sessions)")
+    args: tuple = ()
+    if user_id:
+        query, args = query + " AND user_id = ?", (user_id,)
+    keys = ("id", "user_id", "task_type", "started_at_ms", "ended_at_ms", "status", "end_reason")
+    with _connect() as db:
+        sessions = [dict(zip(keys, row)) for row in db.execute(query + " ORDER BY session_id", args)]
+    return [{**session, "answers": list_answers(session["id"])} for session in sessions]
+
+
+def mark_forwarded(session_id: int) -> None:
+    """全体用MLへ送った作業として、覚える(同じ作業を、送り直さないため)"""
+    with _connect() as db:
+        db.execute("INSERT OR REPLACE INTO forwarded_sessions (session_id, forwarded_at) VALUES (?,?)", (session_id, _now()))
