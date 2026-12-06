@@ -39,16 +39,25 @@ AEで圧縮した潜在ベクトルをSVMに入れ、その後サブタイプを
 
 - 乖離ゲート: あり
 
+## データ
+- データセット: data-version1
+- 高いとみなす点: 4
+
 ## パイプライン
-1. AutoEncoder(latent_dim = 4, hidden_layers = 2)
-2. SVM(C = 3) <- latent
-3. Clustering <- latent
+1. AutoEncoder(latent_dim = 4, hidden_layers = 2)[input | features: normal_features, labels: null][output | latent, decoded, residual, anomaly_score]
+2. SVM(C = 3)[input | features: latent, labels: fatigue_point, stress_point][output | state]
+3. Clustering[input | features: latent, labels: null][output | subtype]
 ```
 - 書いた順に学習する。`モデル名(名前 = 値, ...)` で、そのモデルの既定値を上書きする(同じモデルの引数は、1回だけ書ける)
 - モデル名は、`AutoEncoder`(`AE`)・`SVM`・`Clustering`(大文字小文字は問わない)
 - 値は、整数・小数・`true`/`false`・`null`・文字列を、自動で見分ける
 - 誤りは、行番号つきのエラーになる(読むのは `scenarios/scenario_markdown_parser.py`)
-- `<- 入力`(コード上は input): `raw` / `latent` / `decoded` / `residual` / `latent_and_residual`(AE以外は、AEより後ろの段でのみ使える)
+- `[input | features: ..., labels: ...]`: そのモデルに入れるもの。`features` は `features`(全部の窓)・`normal_features`(通常の窓だけ。AEのみ)・前のモデルの output の名前を1つ。`labels` は `fatigue_point, stress_point` の列か、`null`(教師なし)
+- `[output | ...]`: そのモデルが出す名前(AE: latent・decoded・residual・anomaly_score、SVM: state、Clustering: subtype)。次のモデルの `features` に、名前で渡す
+- 検査(行番号つきのエラー): 同じ列を features と labels の両方に書く(答えを入力に使うリーク)、SVM に `labels: null`、AE に labels、前のモデルが出していない名前を features に書く
+- `[input | ...][output | ...]` は省略できる(省略したモデルは検査しない)
+- `## データ`: `データセット`(data-version<数字>)・`高いとみなす点`・`特徴量`(列の名前。省略すると既定)。今は `高いとみなす点` だけを、学習に使う(データセットと特徴量の切り替えは、これから)
+- `<- 入力`(古い書き方。`[input | features: ...]` と一緒には書けない。コード上は input): `raw` / `latent` / `decoded` / `residual` / `latent_and_residual`(AE以外は、AEより後ろの段でのみ使える)
 - `clustering` は `svm` の後に置く(状態ごとにサブタイプを分けるため)
 - `乖離ゲート`(コード上は anomaly_gate): AEの乖離が閾値未満なら normal とし、SVMに渡さない(書かないと、あり)
 - 引数に書かない値は、`models/*/*.json` の既定値を使う

@@ -37,17 +37,64 @@ def test_書いた順がそのままパイプラインの順になる():
     assert [stage["model"] for stage in scenario["pipeline"]] == ["autoencoder", "svm", "clustering"]
 
 
-def test_既存の4シナリオがJSON時代と同じ内容で読める():
+def test_既存の4シナリオが読め_学習側が読む入力は今までと同じ():
     assert list_scenario_names() == [
         "01-decoded-to-svm", "02-latent-to-svm", "03-residual-to-svm", "04-raw-svm-baseline"]
     latent = load_scenario("02-latent-to-svm")
     assert latent["anomaly_gate"] is True
     assert latent["parameters"] == {"autoencoder": {"latent_dim": 4, "hidden_layers": 2}}
-    assert latent["pipeline"] == [
-        {"model": "autoencoder"}, {"model": "svm", "input": "latent"}, {"model": "clustering", "input": "latent"}]
+    assert [(stage["model"], stage.get("input")) for stage in latent["pipeline"]] == [
+        ("autoencoder", None), ("svm", "latent"), ("clustering", "latent")]
+    assert latent["data"] == {"dataset": "data-version1", "high_score": 4}
     baseline = load_scenario("04-raw-svm-baseline")
     assert "anomaly_gate" not in baseline and "parameters" not in baseline
-    assert baseline["pipeline"] == [{"model": "svm", "input": "raw"}, {"model": "clustering", "input": "raw"}]
+    assert [(stage["model"], stage.get("input")) for stage in baseline["pipeline"]] == [("svm", "raw"), ("clustering", "raw")]
+
+
+def test_入出力の書き方を読める():
+    scenario = load_scenario("01-decoded-to-svm")
+    autoencoder, svm, clustering = scenario["pipeline"]
+    assert autoencoder["io"] == {"features": ["normal_features"], "labels": None,
+                                 "outputs": ["latent", "decoded", "residual", "anomaly_score"]}
+    assert svm["io"] == {"features": ["decoded"], "labels": ["fatigue_point", "stress_point"], "outputs": ["state"]}
+    assert clustering["io"]["labels"] is None      # labels: null は、教師なし
+
+
+def _pipeline(*lines):
+    return "# t\n\n## パイプライン\n" + "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("lines, message", [
+    (["1. SVM[input | features: features, labels: null]"], "SVM には labels が必要"),
+    (["1. AE[input | features: normal_features, labels: fatigue_point]"], "教師なし"),
+    (["1. SVM[input | features: features, fatigue_point, labels: fatigue_point, stress_point]"], "両方にあります"),
+    (["1. SVM[input | features: features, labels: mood]"], "labels に書ける列"),
+    (["1. SVM[input | features: latent, labels: fatigue_point]"], "前のモデルの output にありません"),
+    (["1. SVM[input | features: normal_features, labels: fatigue_point]"], "通常の窓だけでは"),
+    (["1. AE[input | features: normal_features, labels: null][output | state]"], "output に書けるのは"),
+    (["1. AE[input | features: normal_features, labels: null][output | latent]", "2. SVM <- latent[input | features: latent, labels: fatigue_point]"], "形で書いてください"),
+    (["1. SVM[input | labels: fatigue_point]"], "features"),
+])
+def test_入出力の書き間違いは_行番号つきのエラー(lines, message):
+    with pytest.raises(ValueError, match=message):
+        parse_scenario_markdown(_pipeline(*lines))
+
+
+def test_前のモデルのoutputは_次のモデルのfeaturesに名前で渡せる():
+    scenario = parse_scenario_markdown(_pipeline(
+        "1. AE[input | features: normal_features, labels: null][output | latent]",
+        "2. SVM[input | features: latent, labels: fatigue_point][output | state]"))
+    assert scenario["pipeline"][1]["input"] == "latent"
+
+
+def test_データの区画を読め_書き間違いはエラー():
+    text = "# t\n\n## データ\n- データセット: data-version2\n- 高いとみなす点: 3.5\n- 特徴量: speed, coverage\n\n## パイプライン\n1. SVM\n"
+    assert parse_scenario_markdown(text)["data"] == {"dataset": "data-version2", "high_score": 3.5, "features": ["speed", "coverage"]}
+    with pytest.raises(ValueError, match="data-version"):
+        parse_scenario_markdown(text.replace("data-version2", "mine"))
+    with pytest.raises(ValueError, match="未知の設定"):
+        parse_scenario_markdown(text.replace("特徴量:", "損失関数:"))
+
 
 
 @pytest.mark.parametrize("markdown, expected_message", [

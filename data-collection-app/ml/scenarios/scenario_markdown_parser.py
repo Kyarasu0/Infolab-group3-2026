@@ -6,9 +6,16 @@
 
     - 乖離ゲート: あり
 
+    ## データ
+    - データセット: data-version1
+    - 高いとみなす点: 4
+
     ## パイプライン
-    1. AutoEncoder(latent_dim = 4, hidden_layers = 2)
-    2. SVM(C = 3, kernel = rbf) <- latent
+    1. AutoEncoder(latent_dim = 4, hidden_layers = 2)[input | features: normal_features, labels: null][output | latent, decoded]
+    2. SVM(C = 3, kernel = rbf)[input | features: latent, labels: fatigue_point, stress_point][output | state]
+
+[input | ...][output | ...] は省略できる。省略したときは、検査も入出力の記録もしない。
+`<- latent` は、`[input | features: latent]` の短い書き方(古い書き方。残してある)。
 """
 import re
 
@@ -19,11 +26,29 @@ MODEL_ALIASES = {
     "clustering": "clustering",
 }
 PIPELINE_HEADING = "パイプライン"
+DATA_HEADING = "データ"
+DATASET_SETTING = "データセット"
+HIGH_SCORE_SETTING = "高いとみなす点"
+DATA_FEATURES_SETTING = "特徴量"
+DATASET_NAME = re.compile(r"^data-version\d+$")
+
+# features に書ける、はじめからある名前と、答えの列(labels に書ける列でもある)
+BASE_FEATURES = {"features": "raw", "normal_features": "normal"}    # 書いた名前 → 学習側の特徴量の名前
+LABEL_COLUMNS = ("fatigue_point", "stress_point")
+# モデルごとの、output に書ける名前
+MODEL_OUTPUTS = {
+    "autoencoder": ("latent", "decoded", "residual", "anomaly_score"),
+    "svm": ("state",),
+    "clustering": ("subtype",),
+}
 ANOMALY_GATE_SETTING = "乖離ゲート"
 GATE_VALUES = {"あり": True, "なし": False}
 
 PIPELINE_LINE = re.compile(
-    r"^\d+\.\s*(?P<model>[A-Za-z_]+)\s*(?:\((?P<arguments>.*)\))?\s*(?:<-\s*(?P<input>[A-Za-z_]+))?\s*$")
+    r"^\d+\.\s*(?P<model>[A-Za-z_]+)\s*(?:\((?P<arguments>[^\[\]]*)\))?\s*"
+    r"(?:\[\s*input\s*\|(?P<io_input>[^\]]*)\])?\s*(?:\[\s*output\s*\|(?P<io_output>[^\]]*)\])?\s*"
+    r"(?:<-\s*(?P<input>[A-Za-z_]+))?\s*$")
+INPUT_KEY = re.compile(r"\b(features|labels)\s*:")
 SETTING_LINE = re.compile(r"^-\s*(?P<key>[^:：]+)[:：]\s*(?P<value>.+)$")
 INTEGER_TEXT = re.compile(r"^[+-]?\d+$")
 FLOAT_TEXT = re.compile(r"^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
@@ -32,10 +57,12 @@ FLOAT_TEXT = re.compile(r"^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
 def parse_scenario_markdown(text: str) -> dict:
     """mdの文字列を、description / anomaly_gate / parameters / pipeline を持つ辞書にする"""
     # 1. 行を「説明・設定」と「パイプライン」の2つの区画に分ける
-    header_lines, pipeline_lines = _split_sections(text)
+    header_lines, data_lines, pipeline_lines = _split_sections(text)
 
     # 2. 各区画を読む
     scenario = _parse_header(header_lines)
+    if data_lines:
+        scenario["data"] = _parse_data(data_lines)
     scenario["parameters"], scenario["pipeline"] = _parse_pipeline(pipeline_lines)
 
     # 3. 値が無い項目は、辞書に入れない(JSON時代と同じ形にする)
@@ -45,22 +72,23 @@ def parse_scenario_markdown(text: str) -> dict:
 
 
 def _split_sections(text: str) -> tuple:
-    header_lines = []
-    pipeline_lines = []
-    in_pipeline = False
+    sections = {"header": [], DATA_HEADING: [], PIPELINE_HEADING: []}
+    current = "header"
 
     for line_number, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
         if line.startswith("## "):
-            in_pipeline = line[3:].strip() == PIPELINE_HEADING
+            current = line[3:].strip()
+            if current not in sections:
+                raise ValueError(f"{line_number}行目: 未知の区画です(「{DATA_HEADING}」か「{PIPELINE_HEADING}」): {current}")
             continue
         if not line:
             continue
-        (pipeline_lines if in_pipeline else header_lines).append((line_number, line))
+        sections[current].append((line_number, line))
 
-    if not pipeline_lines:
+    if not sections[PIPELINE_HEADING]:
         raise ValueError(f"「## {PIPELINE_HEADING}」の下に、モデルを1つ以上書いてください")
-    return header_lines, pipeline_lines
+    return sections["header"], sections[DATA_HEADING], sections[PIPELINE_HEADING]
 
 
 def _parse_header(header_lines: list) -> dict:
@@ -93,9 +121,95 @@ def _parse_setting(line_number: int, line: str) -> dict:
     return {"anomaly_gate": GATE_VALUES[value]}
 
 
+def _parse_data(data_lines: list) -> dict:
+    """「## データ」の区画: データセット・高いとみなす点・特徴量の列"""
+    data = {}
+    for line_number, line in data_lines:
+        match = SETTING_LINE.match(line)
+        if not match:
+            raise ValueError(f"{line_number}行目: 設定は「- 名前: 値」の形で書いてください: {line}")
+        key, value = match["key"].strip(), match["value"].strip()
+        if key == DATASET_SETTING:
+            if not DATASET_NAME.match(value):
+                raise ValueError(f"{line_number}行目: データセットは data-version<数字> の形で書いてください: {value}")
+            data["dataset"] = value
+        elif key == HIGH_SCORE_SETTING:
+            if not FLOAT_TEXT.match(value):
+                raise ValueError(f"{line_number}行目: {key} は数で書いてください: {value}")
+            data["high_score"] = float(value) if "." in value else int(value)
+        elif key == DATA_FEATURES_SETTING:
+            data["features"] = _split_names(value)
+        else:
+            raise ValueError(f"{line_number}行目: 「{DATA_HEADING}」に、未知の設定があります: {key}")
+    return data
+
+
+def _split_names(text: str) -> list:
+    return [name for name in (part.strip() for part in text.split(",")) if name]
+
+
+def _parse_input(line_number: int, text: str) -> tuple:
+    """「features: a, b, labels: x, y」を、(特徴量の名前の並び, 答えの列の並び または None)にする"""
+    keys = list(INPUT_KEY.finditer(text))
+    if not keys or text[:keys[0].start()].strip():
+        raise ValueError(f"{line_number}行目: [input | features: ..., labels: ...] の形で書いてください: {text.strip()}")
+    found = {}
+    for position, key in enumerate(keys):
+        end = keys[position + 1].start() if position + 1 < len(keys) else len(text)
+        if key[1] in found:
+            raise ValueError(f"{line_number}行目: input の {key[1]} が、2回書かれています")
+        found[key[1]] = _split_names(text[key.end():end])
+    if not found.get("features"):
+        raise ValueError(f"{line_number}行目: input には、features を1つ以上書いてください")
+    labels = found.get("labels")
+    if labels is None or labels == ["null"]:
+        return found["features"], None
+    if "null" in labels:
+        raise ValueError(f"{line_number}行目: labels は、null か、列の名前で書いてください")
+    return found["features"], labels
+
+
+def _check_stage_io(line_number: int, model: str, features: list, labels, outputs: list, available: set) -> str:
+    """入出力の書き方を検査し、学習側が使う特徴量の名前(raw / latent など)を返す"""
+    # 1. 答えの列を、問題データにも答えにも書いたら、リーク(答えを入力に使う)になるので断る
+    for column in (labels or []):
+        if column not in LABEL_COLUMNS:
+            raise ValueError(f"{line_number}行目: labels に書ける列は {', '.join(LABEL_COLUMNS)} です: {column}")
+        if column in features:
+            raise ValueError(f"{line_number}行目: {column} が features と labels の両方にあります(答えを入力に使うことになります)")
+
+    # 2. モデルに合った labels か(SVM は教師あり、AE は教師なし)
+    if model == "svm" and not labels:
+        raise ValueError(f"{line_number}行目: SVM には labels が必要です(labels: null は書けません)")
+    if model == "autoencoder" and labels:
+        raise ValueError(f"{line_number}行目: AutoEncoder は教師なしなので、labels は null にしてください")
+
+    # 3. features に書ける名前: はじめからある名前、答えの列、前のモデルの output
+    sources = []
+    for name in features:
+        if name in LABEL_COLUMNS:
+            continue
+        if name not in BASE_FEATURES and name not in available:
+            raise ValueError(f"{line_number}行目: features の {name} は、前のモデルの output にありません")
+        sources.append(name)
+    if len(sources) != 1:
+        raise ValueError(f"{line_number}行目: features には、入力のもと(features・normal_features・前のモデルの output)を1つだけ書いてください")
+    if model != "autoencoder" and sources[0] == "normal_features":
+        raise ValueError(f"{line_number}行目: {model} は、通常の窓だけでは学習できません(features か、前のモデルの output にしてください)")
+    if model == "autoencoder" and sources[0] not in BASE_FEATURES:
+        raise ValueError(f"{line_number}行目: AutoEncoder の features は、features か normal_features にしてください")
+
+    # 4. output に書ける名前
+    for name in outputs:
+        if name not in MODEL_OUTPUTS[model]:
+            raise ValueError(f"{line_number}行目: {model} の output に書けるのは {', '.join(MODEL_OUTPUTS[model])} です: {name}")
+    return BASE_FEATURES.get(sources[0], sources[0])
+
+
 def _parse_pipeline(pipeline_lines: list) -> tuple:
     parameters = {}
     pipeline = []
+    available = set()      # 前のモデルが出した名前
 
     for line_number, line in pipeline_lines:
         # 1. 「番号. モデル名(引数) <- 入力」の形に分ける
@@ -111,10 +225,24 @@ def _parse_pipeline(pipeline_lines: list) -> tuple:
                 raise ValueError(f"{line_number}行目: {model} の引数が、2回書かれています")
             parameters[model] = arguments
 
-        # 3. 入力を指定したときだけ、input を入れる
+        # 3. 入力を指定したときだけ、input を入れる([input | ...] は、学習側が読む input にも写す)
         stage = {"model": model}
         if match["input"]:
             stage["input"] = match["input"]
+        outputs = _split_names(match["io_output"] or "")
+        if match["io_input"] is not None or match["io_output"] is not None:
+            features, labels = ([], None) if match["io_input"] is None else _parse_input(line_number, match["io_input"])
+            for name in outputs:
+                if name not in MODEL_OUTPUTS[model]:
+                    raise ValueError(f"{line_number}行目: {model} の output に書けるのは {', '.join(MODEL_OUTPUTS[model])} です: {name}")
+            if match["io_input"] is not None:
+                source = _check_stage_io(line_number, model, features, labels, outputs, available)
+                if match["input"]:
+                    raise ValueError(f"{line_number}行目: 「<-」と [input | ...] は、一緒に書けません")
+                if model != "autoencoder":
+                    stage["input"] = source
+            stage["io"] = {"features": features, "labels": labels, "outputs": outputs}
+            available.update(outputs)
         pipeline.append(stage)
 
     return parameters, pipeline

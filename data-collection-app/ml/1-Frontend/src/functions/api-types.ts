@@ -37,7 +37,9 @@ export interface LayerDescription {
   weight?: { shape: number[]; mean: number; std: number; min: number; max: number };
 }
 
-export interface PipelineStage { model: string; input?: string }
+// シナリオの md の [input | features:, labels:][output | ...](labels が null なら教師なし)
+export interface StageIo { features: string[]; labels: string[] | null; outputs: string[] }
+export interface PipelineStage { model: string; input?: string; io?: StageIo }
 
 export interface Architecture {
   scenario: string;

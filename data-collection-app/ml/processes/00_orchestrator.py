@@ -13,6 +13,8 @@ import threading
 import time
 from datetime import datetime
 
+from scenarios.scenario_loader import load_scenario
+
 from functions import app_state, data_store, process_loader
 from functions.job_tracker import JobAlreadyRunningError
 
@@ -73,6 +75,9 @@ class Orchestrator:
 
         # 01 選定: どの窓を、何の学習に使うか
         settings = selection_layer.load_settings()
+        high_score = (load_scenario(settings["scenario"]).get("data") or {}).get("high_score")    # シナリオの「高いとみなす点」
+        if high_score is not None:
+            settings = {**settings, "high_score": high_score}
         selection = selection_layer.select(user_id, settings)
         run["selection"] = selection.report
         if not selection.ready:
