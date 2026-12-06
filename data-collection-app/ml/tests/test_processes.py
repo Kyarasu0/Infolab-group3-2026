@@ -341,3 +341,46 @@ def test_打鍵がほとんどない窓は使わない(env):
     # 打鍵数の下限を、どの窓も満たさない値にすると、全部の窓が使われない
     idle = layer.select("kawano", {**env, "min_events": 10 ** 9})
     assert not idle.ready and idle.report["windows"]["dropped_idle"] > 0
+
+
+# ---------------- シナリオの「データセット」(data/ の .db) ----------------
+def _make_user_db(path, user, tmp_path, monkeypatch):
+    """別の .db に、1人分(作業の番号は 1〜10。他の人と重なる)を作る"""
+    monkeypatch.setattr(backend_settings, "DATA_DB_PATH", path)
+    _fill(user)
+
+
+def test_データセットにフォルダを指定すると_ユーザーごとの_dbをまとめて読む(env, tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    monkeypatch.setattr(backend_settings, "DATA_DIR", data_dir)
+    for user in ("kawano", "hayashi"):
+        _make_user_db(data_dir / "set1" / f"ml_{user}.db", user, tmp_path, monkeypatch)
+    monkeypatch.setattr(backend_settings, "DATA_DB_PATH", tmp_path / "live.db")       # いつもの DB は、空
+    layer = _layer("01_selection_layer")
+
+    assert not layer.select().ready                                                   # データセットなし: 空の DB なので材料が無い
+    both = layer.select(None, {**env, "dataset": "set1"})
+    one_user = layer.select("hayashi", {**env, "dataset": "set1"})
+    assert both.ready and one_user.ready
+    assert len(both.data.normal_x) == 2 * len(one_user.data.normal_x)                 # 作業の番号が重なっても、2人分そろう
+    assert len(set(both.data.normal_groups.tolist())) == 2 * len(set(one_user.data.normal_groups.tolist()))
+
+
+def test_データセットに_dbファイルを指定できる_元のファイルは変えない(env, tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    monkeypatch.setattr(backend_settings, "DATA_DIR", data_dir)
+    _make_user_db(data_dir / "ml_one.db", "kawano", tmp_path, monkeypatch)
+    before = (data_dir / "ml_one.db").read_bytes()
+    monkeypatch.setattr(backend_settings, "DATA_DB_PATH", tmp_path / "live.db")
+    selection = _layer("01_selection_layer").select(None, {**env, "dataset": "ml_one.db"})
+    assert selection.ready and (data_dir / "ml_one.db").read_bytes() == before
+
+
+def test_データセットが無い_data_の外なら_分かるエラー(env, tmp_path, monkeypatch):
+    monkeypatch.setattr(backend_settings, "DATA_DIR", tmp_path / "data")
+    (tmp_path / "data").mkdir()
+    layer = _layer("01_selection_layer")
+    with pytest.raises(ValueError, match="見つかりません"):
+        layer.select(None, {**env, "dataset": "nothing.db"})
+    with pytest.raises(ValueError, match="の中を指定"):
+        layer.select(None, {**env, "dataset": "../outside.db"})

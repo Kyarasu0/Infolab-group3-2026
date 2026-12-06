@@ -45,7 +45,7 @@ def test_既存の4シナリオが読め_学習側が読む入力は今までと
     assert latent["parameters"] == {"autoencoder": {"latent_dim": 4, "hidden_layers": 2}}
     assert [(stage["model"], stage.get("input")) for stage in latent["pipeline"]] == [
         ("autoencoder", None), ("svm", "latent"), ("clustering", "latent")]
-    assert latent["data"] == {"dataset": "data-version1", "high_score": 4}
+    assert latent["data"] == {"high_score": 4}      # データセットは書かない = いつもの DB
     baseline = load_scenario("04-raw-svm-baseline")
     assert "anomaly_gate" not in baseline and "parameters" not in baseline
     assert [(stage["model"], stage.get("input")) for stage in baseline["pipeline"]] == [("svm", "raw"), ("clustering", "raw")]
@@ -90,8 +90,10 @@ def test_前のモデルのoutputは_次のモデルのfeaturesに名前で渡�
 def test_データの区画を読め_書き間違いはエラー():
     text = "# t\n\n## データ\n- データセット: data-version2\n- 高いとみなす点: 3.5\n- 特徴量: speed, coverage\n\n## パイプライン\n1. SVM\n"
     assert parse_scenario_markdown(text)["data"] == {"dataset": "data-version2", "high_score": 3.5, "features": ["speed", "coverage"]}
-    with pytest.raises(ValueError, match="data-version"):
-        parse_scenario_markdown(text.replace("data-version2", "mine"))
+    for bad in ("../secret.db", "/etc/x.db"):
+        with pytest.raises(ValueError, match="相対パス"):
+            parse_scenario_markdown(text.replace("data-version2", bad))
+    assert parse_scenario_markdown(text.replace("data-version2", "my-folder/me.db"))["data"]["dataset"] == "my-folder/me.db"
     with pytest.raises(ValueError, match="未知の設定"):
         parse_scenario_markdown(text.replace("特徴量:", "損失関数:"))
 

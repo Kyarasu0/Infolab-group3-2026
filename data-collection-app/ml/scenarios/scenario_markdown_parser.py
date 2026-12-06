@@ -7,7 +7,7 @@
     - 乖離ゲート: あり
 
     ## データ
-    - データセット: data-version1
+    - データセット: data-version1/ml_kyarasu.db
     - 高いとみなす点: 4
 
     ## パイプライン
@@ -31,7 +31,6 @@ DATA_HEADING = "データ"
 DATASET_SETTING = "データセット"
 HIGH_SCORE_SETTING = "高いとみなす点"
 DATA_FEATURES_SETTING = "特徴量"
-DATASET_NAME = re.compile(r"^data-version\d+$")
 
 # features に書ける、はじめからある名前と、答えの列(labels に書ける列でもある)
 UNSUPERVISED_MODELS = ("autoencoder", "dagmm")      # 答え(labels)を使わないモデル
@@ -133,8 +132,8 @@ def _parse_data(data_lines: list) -> dict:
             raise ValueError(f"{line_number}行目: 設定は「- 名前: 値」の形で書いてください: {line}")
         key, value = match["key"].strip(), match["value"].strip()
         if key == DATASET_SETTING:
-            if not DATASET_NAME.match(value):
-                raise ValueError(f"{line_number}行目: データセットは data-version<数字> の形で書いてください: {value}")
+            if value.startswith(("/", "\\")) or ".." in value.replace("\\", "/").split("/"):
+                raise ValueError(f"{line_number}行目: データセットは、data/ からの相対パスで書いてください(/ で始めたり .. を含めたりできません): {value}")
             data["dataset"] = value
         elif key == HIGH_SCORE_SETTING:
             if not FLOAT_TEXT.match(value):

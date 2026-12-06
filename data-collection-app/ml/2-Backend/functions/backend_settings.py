@@ -12,6 +12,9 @@ TRAINING_DATA_PATH = Path(
     os.environ.get("ML_TRAINING_DATA", PROJECT_ROOT / "data" / "training_data.npz")
 )
 
+# シナリオの「データセット」で指定できる、.db を置く場所(ml/data/)
+DATA_DIR = Path(os.environ.get("ML_DATA_DIR", PROJECT_ROOT / "data"))
+
 # 取り込んだデータ(窓・作業・答え)を入れる SQLite のファイル
 DATA_DB_PATH = Path(os.environ.get("ML_DATA_DB", PROJECT_ROOT / "data" / "ml.db"))
 

@@ -48,6 +48,8 @@ def apply_scenario(settings: dict, scenario: dict) -> dict:
     from scenarios.scenario_loader import uses_answers
     data = scenario.get("data") or {}
     merged = {**settings, "answers_as_svm_input": uses_answers(scenario)}
+    if "dataset" in data:
+        merged["dataset"] = data["dataset"]
     if "high_score" in data:
         merged["high_score"] = data["high_score"]
     if data.get("features"):
@@ -131,8 +133,16 @@ def continuous_works(user_id: Optional[str], settings: dict) -> list:
 
 
 def select(user_id: Optional[str] = None, settings: Optional[dict] = None) -> Selection:
-    """データベースの窓と答えから、学習用のデータを作る"""
+    """データベースの窓と答えから、学習用のデータを作る(settings に dataset があれば、その .db を読む)"""
     settings = settings or load_settings()
+    if settings.get("dataset"):
+        from functions import dataset_loader
+        with dataset_loader.use_dataset(settings["dataset"]):
+            return _select(user_id, {**settings, "dataset": None})
+    return _select(user_id, settings)
+
+
+def _select(user_id: Optional[str], settings: dict) -> Selection:
     keys, high, ratio = settings["feature_keys"], settings["high_score"], settings["front_normal_ratio"]
     max_missing = settings.get("max_missing_features", 0)
     min_events = settings.get("min_events", 0)
