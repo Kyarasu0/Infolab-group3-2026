@@ -1,7 +1,8 @@
-"""シナリオのJSONを読み込み、パラメータを合成して、内容を検証する"""
+"""シナリオのmdを読み込み、パラメータを合成して、内容を検証する"""
 from pathlib import Path
 
 from models.common import load_json
+from scenarios.scenario_markdown_parser import parse_scenario_markdown
 from scenarios.feature_sets import AUTOENCODER_FEATURE_NAMES, FEATURE_NAMES
 
 SCENARIOS_DIR = Path(__file__).parent
@@ -14,12 +15,13 @@ DEFAULT_PARAMS_PATHS = {
 
 
 def list_scenario_names() -> list:
-    return sorted(path.stem for path in SCENARIOS_DIR.glob("*.json"))
+    return sorted(path.stem for path in SCENARIOS_DIR.glob("*.md"))
 
 
 def load_scenario(name: str) -> dict:
-    # 1. JSONを読み、内容を検証する
-    scenario = load_json(SCENARIOS_DIR / f"{name}.json")
+    # 1. mdを読んで辞書にし、内容を検証する
+    markdown_text = (SCENARIOS_DIR / f"{name}.md").read_text(encoding="utf-8")
+    scenario = parse_scenario_markdown(markdown_text)
     scenario["name"] = name
     validate_scenario(scenario)
     return scenario
