@@ -1,0 +1,53 @@
+.meter {
+    /* 要素配置設定 */
+    display: flex;
+    flex-direction: column;
+
+    /* 余白設定 */
+    gap: var(--space-1);
+}
+
+.head {
+    /* 要素配置設定 */
+    display: flex;
+
+    /* 配置基準設定 */
+    justify-content: space-between;
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.track {
+    /* 大きさ設定 */
+    height: 0.5rem;
+
+    /* バックグラウンド設定 */
+    background-color: var(--color-surface);
+
+    /* 装飾設定 */
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.fill {
+    /* 要素配置設定 */
+    display: block;
+
+    /* 大きさ設定 */
+    height: 100%;
+
+    /* バックグラウンド設定 */
+    background-color: var(--color-warning);
+}
+
+.good {
+    /* バックグラウンド設定 */
+    background-color: var(--color-accent);
+}
+
+.hint {
+    /* 文字設定 */
+    color: var(--color-text-faint);
+    font-size: var(--font-size-xs);
+}

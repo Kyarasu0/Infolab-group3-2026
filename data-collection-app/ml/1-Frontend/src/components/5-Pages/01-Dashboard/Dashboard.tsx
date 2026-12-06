@@ -17,6 +17,7 @@ import { RecordHistory } from "../../3-Organisms/04-RecordHistory/RecordHistory"
 import { GlobalModePanel } from "../../3-Organisms/14-GlobalModePanel/GlobalModePanel";
 import { RunStatus } from "../../3-Organisms/06-RunStatus/RunStatus";
 import { MetricsPanel } from "../../3-Organisms/13-MetricsPanel/MetricsPanel";
+import { FlowDiagram } from "../../3-Organisms/15-FlowDiagram/FlowDiagram";
 import { PipelineView } from "../../3-Organisms/12-PipelineView/PipelineView";
 import { SelectionBar } from "../../3-Organisms/11-SelectionBar/SelectionBar";
 import { DataSummary } from "../../3-Organisms/10-DataSummary/DataSummary";
@@ -62,7 +63,8 @@ function DashboardBody({ target }: { target: MlTarget }) {
       <AppHeader
         modeLabel={modes.find((mode) => mode.name === dashboard.mode)?.label ?? dashboard.mode}
         isTrainMode={isTrainMode}
-        canSwitch={!dashboard.isBusy}
+        canSwitch={!dashboard.isBusy && target !== "global"}
+        showSwitch={target !== "global"}
         onSwitch={() => dashboard.switchMode(isTrainMode ? "predict" : "train")}
       />
       <SelectionBar scenarios={dashboard.scenarios}
@@ -76,6 +78,7 @@ function DashboardBody({ target }: { target: MlTarget }) {
             onDetectionScenarioChange={globalModes.selectDetectionScenario} onLearn={globalModes.learn} isBusy={dashboard.isBusy} />
         )}
         <RunStatus job={dashboard.job} />
+        <FlowDiagram architecture={dashboard.architecture} perModel={dashboard.result?.per_model} scenarioName={dashboard.selectedName} />
         <ScenarioPanel scenarios={dashboard.scenarios} mode={dashboard.mode} isBusy={dashboard.isBusy}
           selectedName={dashboard.selectedName} onSelect={dashboard.select} onTrain={dashboard.train} onCompare={dashboard.compare} />
         <PipelineView architecture={dashboard.architecture} parameters={scenarioParameters} descriptions={experiments.descriptions} />

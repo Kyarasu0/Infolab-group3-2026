@@ -1,0 +1,134 @@
+.flow {
+    /* 要素配置設定 */
+    display: flex;
+    overflow-x: auto;
+
+    /* 配置基準設定 */
+    align-items: stretch;
+
+    /* 余白設定 */
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+}
+
+.item {
+    /* 要素配置設定 */
+    display: flex;
+
+    /* 配置基準設定 */
+    align-items: stretch;
+
+    /* 余白設定 */
+    gap: var(--space-2);
+}
+
+.arrow {
+    /* 要素配置設定 */
+    display: flex;
+    flex-direction: column;
+
+    /* 配置基準設定 */
+    align-items: center;
+    justify-content: center;
+
+    /* 大きさ設定 */
+    min-width: 4.5rem;
+
+    /* 文字設定 */
+    color: var(--color-accent);
+    font-size: var(--font-size-xs);
+    text-align: center;
+    white-space: nowrap;
+}
+
+.card {
+    /* バックグラウンド設定 */
+    background-color: var(--color-bg-elevated);
+
+    /* 大きさ設定 */
+    width: 16rem;
+    flex: 0 0 auto;
+
+    /* 余白設定 */
+    padding: var(--space-3);
+
+    /* 装飾設定 */
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.dataCard {
+    /* 大きさ設定 */
+    width: 11rem;
+}
+
+.role {
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.dims {
+    /* 余白設定 */
+    margin-top: var(--space-2);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.small {
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.chips {
+    /* 要素配置設定 */
+    display: flex;
+    flex-wrap: wrap;
+
+    /* 余白設定 */
+    gap: var(--space-2);
+    margin: var(--space-2) 0;
+}
+
+.chip {
+    /* 余白設定 */
+    padding: 2px var(--space-2);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+
+    /* 装飾設定 */
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+}
+
+.chip b {
+    /* 余白設定 */
+    margin-left: var(--space-1);
+
+    /* 文字設定 */
+    color: var(--color-accent);
+}
+
+.metrics {
+    /* 要素配置設定 */
+    display: flex;
+    flex-direction: column;
+
+    /* 余白設定 */
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+
+    /* 装飾設定 */
+    border-top: 1px dashed var(--color-border);
+}
+
+.metrics h4 {
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: normal;
+}

@@ -49,17 +49,26 @@ export interface Architecture {
   autoencoder?: {
     input_dim: number;
     latent_dim: number;
+    layer_sizes: number[];
     total_parameters: number;
     layers: LayerDescription[];
   };
-  dagmm?: { input_dim: number; latent_dim: number; gmm_input_dim: number; n_components: number; component_weights: number[]; total_parameters: number; anomaly_threshold: number };
+  dagmm?: { input_dim: number; latent_dim: number; layer_sizes: number[]; gmm_input_dim: number; n_components: number; component_weights: number[]; total_parameters: number; anomaly_threshold: number };
   svm?: { total_support_vectors: number; support_vectors_per_class: Record<string, number> };
   clustering: Record<string, { method: string; cluster_count: number }>;
+}
+
+// モデル単体の成功率(ほかのモデルの判定を通さずに測った値)
+export interface PerModelMetrics {
+  detector?: { model: "autoencoder" | "dagmm"; detection_rate: number; false_alarm_rate: number; roc_auc: number; n_abnormal: number; n_normal: number };
+  svm?: { accuracy: number; macro_f1: number; n: number };
+  clustering?: { per_state: Record<string, { silhouette: number | null; windows: number; clusters: number }> };
 }
 
 export interface ScenarioResult {
   history: { autoencoder_loss: number[] };
   metrics: Metrics;
+  per_model?: PerModelMetrics;   // 古い結果には無い(学習し直すと出る)
 }
 
 // 評価計画(k交差検証など)
