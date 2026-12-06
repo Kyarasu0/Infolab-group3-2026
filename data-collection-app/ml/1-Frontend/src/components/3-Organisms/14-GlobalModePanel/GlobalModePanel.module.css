@@ -1,0 +1,36 @@
+.modes {
+    /* 要素配置設定 */
+    display: flex;
+
+    /* 余白設定 */
+    gap: var(--space-2);
+}
+
+.description {
+    /* 文字設定 */
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.row {
+    /* 要素配置設定 */
+    display: flex;
+    flex-wrap: wrap;
+
+    /* 配置基準設定 */
+    align-items: center;
+
+    /* 余白設定 */
+    gap: var(--space-4);
+}
+
+.field {
+    /* 要素配置設定 */
+    display: flex;
+
+    /* 配置基準設定 */
+    align-items: center;
+
+    /* 余白設定 */
+    gap: var(--space-2);
+}

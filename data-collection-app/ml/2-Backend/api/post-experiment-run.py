@@ -17,7 +17,7 @@ def post_experiment_run(request: ExperimentRunRequest) -> dict:
     # 1. 条件を確かめて、実行キーを作る
     try:
         experiment = build_experiment(request.scenario, request.evaluation_plan,
-                                      request.parameters, training_service.TRAINING_DATA_PATH)
+                                      request.parameters, training_service.training_data_path())
     except KeyError as error:
         raise HTTPException(404, str(error.args[0]))
     except FileNotFoundError as error:

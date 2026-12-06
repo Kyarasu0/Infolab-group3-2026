@@ -43,3 +43,11 @@ class IngestSessionRequest(BaseModel):
 
 class ProcessRunRequest(BaseModel):
     force: bool = False   # true なら、学習済みの作業も、もう一度学習に回す
+
+
+class ScopeRequest(BaseModel):
+    user_id: Optional[str] = None   # 省略(null)なら全員(全体学習)。指定すると、その人だけ(個人学習)
+
+
+class DetectionRequest(BaseModel):
+    scenario: str                   # 検知モードで使う、1つのシナリオ
