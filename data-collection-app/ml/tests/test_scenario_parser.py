@@ -1,6 +1,6 @@
 import pytest
 
-from scenarios.scenario_loader import list_scenario_names, load_scenario
+from scenarios.scenario_loader import list_scenario_names, load_scenario, uses_answers
 from scenarios.scenario_markdown_parser import parse_scenario_markdown
 
 SAMPLE_MARKDOWN = """# sample
@@ -109,3 +109,16 @@ def test_データの区画を読め_書き間違いはエラー():
 def test_誤りは行番号つきのエラーになる(markdown, expected_message):
     with pytest.raises(ValueError, match=expected_message):
         parse_scenario_markdown(markdown)
+
+
+def test_featuresに答えの列を書くと_答えを入力にするシナリオになる():
+    from functions import process_loader
+    apply = process_loader.load_process("01_selection_layer").apply_scenario
+    plain = load_scenario("01-decoded-to-svm")
+    assert not uses_answers(plain)
+    with_answers = parse_scenario_markdown(
+        "# t\n\n## データ\n- 高いとみなす点: 3\n- 特徴量: speed, coverage\n\n## パイプライン\n"
+        "1. SVM[input | features: features, fatigue_point, labels: stress_point]\n")
+    assert uses_answers(with_answers)
+    settings = apply({"high_score": 4, "feature_keys": ["a"]}, with_answers)
+    assert settings == {"high_score": 3, "feature_keys": ["speed", "coverage"], "answers_as_svm_input": True}

@@ -21,7 +21,7 @@
 全部の窓の中央値で埋めて使う。それより多い窓は、使わない(報告の windows.dropped_missing / imputed / feature_medians)。
 
 各窓には、問題データ(feature_keys の特徴量)に、その連続作業の答え(終了時の疲労・ストレス)を足せる
-(answers_as_svm_input。学習のあいだだけの設定。予測のときには、答えが無いので、使えない)。
+(シナリオの md で、features に fatigue_point・stress_point を書いたとき。予測のときには、答えが無いので、検知では使えない)。
 評価では、同じ作業の窓を同じ fold に入れるため、各窓に作業の番号(session_id)を付ける。
 """
 import json
@@ -41,6 +41,18 @@ SETTINGS_PATH = Path(__file__).with_name("process_settings.json")
 
 def load_settings() -> dict:
     return json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+
+
+def apply_scenario(settings: dict, scenario: dict) -> dict:
+    """シナリオの「## データ」と features の書き方を、選定の設定に重ねる(高いとみなす点・特徴量の列・答えを入力にするか)"""
+    from scenarios.scenario_loader import uses_answers
+    data = scenario.get("data") or {}
+    merged = {**settings, "answers_as_svm_input": uses_answers(scenario)}
+    if "high_score" in data:
+        merged["high_score"] = data["high_score"]
+    if data.get("features"):
+        merged["feature_keys"] = data["features"]
+    return merged
 
 
 @dataclass
@@ -124,7 +136,7 @@ def select(user_id: Optional[str] = None, settings: Optional[dict] = None) -> Se
     keys, high, ratio = settings["feature_keys"], settings["high_score"], settings["front_normal_ratio"]
     max_missing = settings.get("max_missing_features", 0)
     min_events = settings.get("min_events", 0)
-    use_answers = settings["answers_as_svm_input"]
+    use_answers = settings.get("answers_as_svm_input", False)
     report = {"user_id": user_id, "feature_keys": keys, "high_score": high, "answers_as_svm_input": use_answers,
               "continuous_works": {"low_to_low": 0, "low_to_high": 0, "high_to_high": 0, "recovery_excluded": 0, "no_windows": 0},
               "windows": {"normal": 0, "abnormal": {}, "dropped_idle": 0, "dropped_missing": 0, "imputed": 0}}

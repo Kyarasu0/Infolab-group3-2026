@@ -4,6 +4,8 @@ dataからの学習 (POST /api/learn):
 全体学習は検知用のモデルを置き換え、個人学習は別の場所に保存する。
 """
 
+from scenarios.scenario_loader import load_scenario
+
 from functions import prediction_service, process_loader, training_service
 from functions.app_state import scope_state, start_job
 from functions.schemas import TrainRequest
@@ -17,7 +19,8 @@ def post_learn(request: TrainRequest) -> dict:
 
     # 1. 対象のdataから学習データを選んで保存し、学習する(材料が足りなければ、理由つきで失敗にする)
     def work(on_epoch):
-        selection = process_loader.load_process("01_selection_layer").select(user_id)
+        layer = process_loader.load_process("01_selection_layer")
+        selection = layer.select(user_id, layer.apply_scenario(layer.load_settings(), load_scenario(request.scenario)))
         if not selection.ready:
             raise ValueError(selection.reason)
         path.parent.mkdir(parents=True, exist_ok=True)

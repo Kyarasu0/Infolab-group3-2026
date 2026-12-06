@@ -5,7 +5,6 @@
   "min_events": 10,
   "high_score": 4,
   "front_normal_ratio": 0.8,
-  "answers_as_svm_input": true,
   "break_answer_merge_sec": 120,
   "scenario": "01-decoded-to-svm",
   "evaluation_plan": "kfold-5",

@@ -41,7 +41,7 @@
 - 使うシナリオは、`process_settings.json` の `scenario`(今は、シナリオ1 = 復号後の値)。
 
 ## 答えを入力にする設定(学習フェーズだけ)
-`answers_as_svm_input`: true のとき、SVM とクラスタリングの入力に、その連続作業の終了時の疲労・ストレス(1〜5)を足す。
+シナリオの md で features に `fatigue_point`・`stress_point` を書いたとき(以前の設定 `answers_as_svm_input` の代わり)、SVM とクラスタリングの入力に、その連続作業の終了時の疲労・ストレス(1〜5)を足す。
 答えから状態が決まるので、**成績は参考値**になる。また、予測のときには答えがないので、このままでは予測に使えない
 (予測レイヤーは、この設定が true の間は、「予測に切り替えられない」と判定する)。
 
@@ -56,7 +56,6 @@
 | `max_missing_features` | 1つの窓で、空欄(null)を中央値で埋めてよい数。これを超える窓は使わない(報告の `windows.dropped_missing`)。予測(`POST /api/predict`)でも、同じ数まで、学習時の列ごとの中央値で埋める。超えると 400 |
 | `high_score` | 「高い」と見なすスコア(4) |
 | `front_normal_ratio` | 低 → 高の連続作業で、通常にする最初の割合(0.8) |
-| `answers_as_svm_input` | 答えを、SVM・クラスタリングの入力に足すか |
 | `break_answer_merge_sec` | 休憩の押し直しを、1つにまとめる時間(120秒) |
 | `scenario` / `evaluation_plan` | 学習するシナリオと、評価計画(kfold-5) |
 | `scenario_overrides` | パラメータの上書き(例: `{"autoencoder": {"epochs": 50}}`) |
