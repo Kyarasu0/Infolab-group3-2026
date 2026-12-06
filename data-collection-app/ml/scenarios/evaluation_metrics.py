@@ -22,11 +22,11 @@ def compute_metrics(predictions: list, test_labels, normal_predictions: list,
         [prediction["state"] != "normal" for prediction in normal_predictions]
     )
 
-    # 3. サブタイプの分かれ具合(シルエット係数の平均。2クラスタ未満は除く)
+    # 3. サブタイプの分かれ具合(シルエット係数の平均。2クラスタ未満と、サンプルがクラスタ数以下のときは、求められないので除く)
     silhouettes = [
         silhouette_score(features, clusters)
         for features, clusters in cluster_features_by_label.values()
-        if len(set(clusters)) >= 2
+        if 2 <= len(set(clusters)) < len(features)
     ]
     metrics["cluster_silhouette"] = float(np.mean(silhouettes)) if silhouettes else None
     return metrics

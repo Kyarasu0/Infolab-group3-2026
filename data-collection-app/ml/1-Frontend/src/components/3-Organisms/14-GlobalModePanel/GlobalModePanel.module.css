@@ -1,12 +1,17 @@
 .modes {
     /* 要素配置設定 */
     display: flex;
+    flex-wrap: wrap;
 
     /* 余白設定 */
     gap: var(--space-2);
+    margin-top: var(--space-4);
 }
 
 .description {
+    /* 余白設定 */
+    margin-top: var(--space-4);
+
     /* 文字設定 */
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
@@ -21,7 +26,8 @@
     align-items: center;
 
     /* 余白設定 */
-    gap: var(--space-4);
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-4);
 }
 
 .field {
