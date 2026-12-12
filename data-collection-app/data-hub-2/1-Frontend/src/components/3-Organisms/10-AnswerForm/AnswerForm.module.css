@@ -1,0 +1,7 @@
+.problem {
+    /* 色 */
+    color: var(--color-warn);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}

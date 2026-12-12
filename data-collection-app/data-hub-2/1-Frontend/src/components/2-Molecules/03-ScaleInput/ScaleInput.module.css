@@ -1,0 +1,47 @@
+.scale {
+    /* 配置 */
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+}
+
+.scale button {
+    /* 配置 */
+    padding: 10px 2px;
+
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-text);
+
+    /* 見た目 */
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+}
+
+.scale b {
+    /* 配置 */
+    display: block;
+
+    /* 文字設定 */
+    font-size: 18px;
+}
+
+.scale span {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-xs);
+}
+
+.scale .on {
+    /* 色 */
+    background: var(--color-main);
+    border-color: var(--color-main);
+}
+
+.scale .on b,
+.scale .on span {
+    /* 色 */
+    color: var(--color-main-text);
+}

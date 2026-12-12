@@ -15,7 +15,8 @@ def cross_validate(scenario: dict, plan: dict, data: TrainingData, on_epoch=None
     for fold_number, (train, test) in enumerate(split_data(data, plan), start=1):
         runner = ScenarioRunner(scenario)
         runner.fit(train, on_epoch)
-        folds.append({"fold": fold_number, "metrics": runner.evaluate(test)})
+        folds.append({"fold": fold_number, "metrics": runner.evaluate(test),
+                      "data": {"train": train.window_counts(), "test": test.window_counts()}})
 
     # 2. 指標ごとに、平均と標準偏差をまとめる
     return {

@@ -16,7 +16,7 @@ MARKER = ROOT / "artifacts" / "DEMO.txt"
 
 def set_env(db_path: Path, show_in_ui: bool = False) -> None:
     """学習で使う、DB・記録・成果物の場所を、デモ用にする。functions を読み込む「前」に呼ぶ(読み込んだあとでは、反映されない)"""
-    os.environ.update(ML_DATA_DB=str(db_path), ML_RECORDS_DIR=str(ROOT / "experiments" / "records-test"))
+    os.environ.update(ML_DATA_DB=str(db_path), ML_RECORDS_DIR=str(ROOT / "reports-test"))
     if not show_in_ui:
         os.environ.update(ML_ARTIFACTS_DIR=str(ROOT / "artifacts-test"), ML_TRAINING_DATA=str(ROOT / "data" / "training_data_test.npz"))
 

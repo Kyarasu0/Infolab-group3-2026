@@ -1,0 +1,59 @@
+.calib {
+    /* 配置 */
+    padding: var(--space-4);
+    margin-bottom: 14px;
+
+    /* 色 */
+    background: var(--color-soft);
+
+    /* 見た目 */
+    border: 2px solid var(--color-main);
+    border-radius: var(--radius-card);
+
+    /* 文字設定 */
+    text-align: center;
+}
+
+.go {
+    /* 色 */
+    background: var(--color-main);
+    color: var(--color-main-text);
+}
+
+.go .message {
+    /* 色 */
+    color: var(--color-main-text);
+}
+
+.warn {
+    /* 色 */
+    background: var(--color-warn-soft);
+
+    /* 見た目 */
+    border-color: var(--color-warn);
+}
+
+.title {
+    /* 文字設定 */
+    font-size: var(--font-size-xl);
+    font-weight: bold;
+}
+
+.count {
+    /* 配置 */
+    margin: 6px 0;
+
+    /* 文字設定 */
+    font-size: 56px;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.message {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: 14px;
+}

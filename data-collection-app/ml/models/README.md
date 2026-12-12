@@ -3,13 +3,15 @@
 1フォルダ1モデル。パラメータは、モデルごとのJSONに切り出してあります(コードを直さずに、値だけ変えられます)。
 どのモデルも、入力の次元数を決め打ちしません。`fit` に渡したデータの形から、自動で組み立てます
 (1次元は「1サンプル」、3次元以上は「サンプルごとに平坦化」して扱います)。
+(例外: `lstm_autoencoder` は、時系列を扱うので、3次元を「(系列数, 時刻数, 特徴量数)」として読みます)。
 
 ```text
 models/
 ├── common.py                       # 配列を2次元にそろえる・JSONの読み書き
 ├── autoencoder/  autoencoder.py + autoencoder.json
 ├── svm/          svm_classifier.py + svm.json
-└── clustering/   clustering_model.py + clustering.json
+├── clustering/   clustering_model.py + clustering.json
+└── lstm_autoencoder/  lstm_autoencoder.py + lstm_autoencoder.json   # 時系列(窓の並び)版のAE。シナリオには未組み込み
 ```
 
 ## パラメータ

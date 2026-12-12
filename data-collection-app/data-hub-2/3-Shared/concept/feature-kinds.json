@@ -1,0 +1,6 @@
+[
+  {"name": "scale", "label": "5段階", "description": "1〜5のどれかを選んで答える(例: 疲れ具合)"},
+  {"name": "number", "label": "数値", "description": "数を入力して答える。最小・最大・単位を決められる(例: 睡眠時間 [時間])"},
+  {"name": "choice", "label": "選択肢", "description": "決めた選択肢から1つ選んで答える(例: 作業の種類)"},
+  {"name": "text", "label": "自由記述", "description": "文章で自由に答える。空でもよい(例: 気づいたこと)"}
+]

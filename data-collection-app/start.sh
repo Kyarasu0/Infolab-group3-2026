@@ -2,8 +2,8 @@
 # 2回目以降用: データ収集アプリをまとめて起動する(初回は、先に setup.sh を実行する)
 #
 # 使い方(どこから実行してもよい):
-#   data-collection-app/start.sh            # all: センサのないPCで試す用(data-hub と ml(個人用))。collect は動かさない
-#   data-collection-app/start.sh pi         # ラズパイ側: data-hub と ml(個人用)。アンケートの「作業開始」で、collect(計測)も自動で動く
+#   data-collection-app/start.sh            # all: センサのないPCで試す用(data-hub と data-hub-2 と ml(個人用))。計測は動かさない
+#   data-collection-app/start.sh pi         # ラズパイ側: data-hub と data-hub-2 と ml(個人用)。data-hub の作業開始で collect、data-hub-2 のスタートで collect-2 の計測が自動で動く
 #   data-collection-app/start.sh server     # サーバー側: ml(全体用)だけ
 # 止めるときは Ctrl+C、または stop.sh(裏で動かしたものも一緒に止まる)
 #
@@ -16,11 +16,15 @@
 #   NOTIFY_ENABLED  0 で自動の通知を止める(既定 0。学習データを集める間は 0)
 #   ML_BACKEND_PORT ml の API のポート(既定: 個人用 8001、全体用 8002。data-hub は 8000 固定なので、重ならない)
 #   ML_USER_ID      個人用で、対象の利用者ID(省略すると、そのPCに入っている全員)
+#   DATA_HUB2_BACKEND_PORT / DATA_HUB2_FRONTEND_PORT  data-hub-2 のポート(既定 8010 / 5180)
+#
+# collect(data-hub 用)と collect-2(data-hub-2 用。保存先を指定できる)は、どちらもセンサを読む。
+# センサは同時に1つのプログラムしか読めないので、片方が計測中のあいだは、もう片方は始められない(data-hub-2 は、断って理由を出す)
 #
 # 【全体の流れ】
 # 1. 引数と、初回準備の確認
 # 2. サーバー側: ml(全体用)を起動して終わる
-# 3. ラズパイ側: data-hub を起動し、URL を表示する
+# 3. ラズパイ側: data-hub と data-hub-2 を起動し、URL を表示する
 # 4. ml(個人用)を起動する(止めるときに、裏のものも止める)
 
 set -euo pipefail
@@ -64,13 +68,25 @@ export ML_BACKEND_PORT="${ML_BACKEND_PORT:-8001}"
 COLLECT_AUTOSTART=$([[ "$ROLE" == "pi" ]] && echo 1 || echo 0) ML_PERSONAL_URL="http://localhost:${ML_BACKEND_PORT}" \
   NOTIFY_ENABLED="${NOTIFY_ENABLED:-0}" bash -c 'cd data-hub && exec .venv/bin/python main.py' &
 PIDS+=($!)
+# data-hub-2(フォームの作成・入力)。画面(5180)は同じネットワークから開け、バックエンドは、この PC の中だけで動く
+DATA_HUB2_FRONTEND_PORT="${DATA_HUB2_FRONTEND_PORT:-5180}"
+if [[ -d data-hub-2/.venv && -d data-hub-2/1-Frontend/node_modules ]]; then
+  COLLECT_AUTOSTART=$([[ "$ROLE" == "pi" ]] && echo 1 || echo 0) LAN=1 DATA_HUB2_FRONTEND_PORT="$DATA_HUB2_FRONTEND_PORT" \
+    data-hub-2/start.sh > /tmp/data-hub-2.log 2>&1 &
+  PIDS+=($!)
+  DATA_HUB2_URL_NOTE=""
+else
+  DATA_HUB2_URL_NOTE="(data-hub-2 の準備が済んでいません。setup.sh を実行してください)"
+fi
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo "=================================================="
 echo "  アンケート(スマホ): http://${IP:-localhost}:8000/app"
 echo "  アンケート(この PC): http://localhost:8000/app"
+echo "  data-hub-2(フォーム作成・入力): http://${IP:-localhost}:${DATA_HUB2_FRONTEND_PORT}${DATA_HUB2_URL_NOTE:+ ${DATA_HUB2_URL_NOTE}}"
 echo "  学習の画面        : http://${IP:-localhost}:5173(同じ Wi-Fi の別の PC・スマホからも開ける)"
 echo "  API の仕様        : http://${IP:-localhost}:8000/docs (アンケート側)、http://${IP:-localhost}:${ML_BACKEND_PORT}/docs (ML 側)"
-[[ "$ROLE" == "pi" ]] && echo "  ※ 作業開始のあと、5秒は MacBook に触れず、合図のあと30秒、普段どおりに文章を打ってください(計測の準備)"
+echo "  data-hub-2 の記録 : ml/data/<フォームの保存先>/(計測のデータと、sessions.json)。起動のログ: /tmp/data-hub-2.log"
+[[ "$ROLE" == "pi" ]] && echo "  ※ 作業開始(data-hub)・スタート(data-hub-2)のあと、5秒は MacBook に触れず、合図のあと30秒、普段どおりに文章を打ってください(計測の準備)"
 echo "  ※ 他の端末から開けないときは、ラズパイのファイアウォールを、同じ LAN にだけ開ける(README の「ファイアウォール」)"
 echo "  止めるとき: data-collection-app/stop.sh(別の画面から、または Ctrl+C)"
 echo "=================================================="

@@ -76,6 +76,27 @@ export interface ScenarioResult {
   per_model?: PerModelMetrics;   // 古い結果には無い(学習し直すと出る)
 }
 
+// シナリオの、使うデータ・評価方法(k分割交差検証)・分割ごとの学習と評価の件数
+export interface ScenarioEvaluation {
+  scenario: string;
+  data: {
+    dataset: string | null;          // null は、いつものDB
+    high_score: number;              // 疲労かストレスのスコアが、この点以上を「高い」とみなす
+    feature_names: string[];
+    uses_answers: boolean;           // 答え(スコア)も、SVMの入力にするか
+    total: DataCounts | null;        // 学習データが無いときは null
+  };
+  evaluation: {
+    plan: string; description: string; method: string; k: number;
+    effective_k: number;             // 作業の数が足りないとき、k を小さくした値
+    stratified: boolean; seed: number;
+  };
+  folds: { fold: number; train: DataCounts; test: DataCounts }[];
+  summary: { train_windows: number; test_windows: number; test_normal: number; test_abnormal: number;
+             test_by_state: Record<string, number> } | null;
+  message: string | null;            // 件数を出せない理由
+}
+
 // 評価計画(k交差検証など)
 export interface EvaluationPlan {
   name: string;

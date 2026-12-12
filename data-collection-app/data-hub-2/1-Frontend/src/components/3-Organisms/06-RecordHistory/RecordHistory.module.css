@@ -1,0 +1,46 @@
+.title {
+    /* 配置 */
+    margin-bottom: var(--space-2);
+
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+}
+
+.list {
+    /* 配置 */
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.item {
+    /* 配置 */
+    padding: var(--space-2) 0;
+
+    /* 見た目 */
+    border-bottom: 1px solid var(--color-line);
+}
+
+.head {
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+    font-weight: bold;
+}
+
+.values,
+.empty {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.user {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-xs);
+    font-weight: normal;
+}

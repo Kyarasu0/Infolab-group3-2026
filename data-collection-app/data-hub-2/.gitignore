@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+data/*.db
+1-Frontend/node_modules/
+1-Frontend/dist/
+1-Frontend/tsconfig.tsbuildinfo

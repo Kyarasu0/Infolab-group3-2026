@@ -18,6 +18,7 @@ def post_experiment_run(request: ExperimentRunRequest) -> dict:
     try:
         experiment = build_experiment(request.scenario, request.evaluation_plan,
                                       request.parameters, training_service.training_data_path())
+        experiment["data_settings"] = training_service.scenario_data_settings(experiment["scenario"])
     except KeyError as error:
         raise HTTPException(404, str(error.args[0]))
     except FileNotFoundError as error:

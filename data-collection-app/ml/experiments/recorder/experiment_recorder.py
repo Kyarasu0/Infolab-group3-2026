@@ -1,16 +1,16 @@
-"""実験(シナリオ x 評価計画 x パラメータ)を実行して、結果を records/ に記録する"""
+"""実験(シナリオ x 評価計画 x パラメータ)を実行して、結果を reports/ に記録する(JSON と md のレポート)"""
 import copy
 import subprocess
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from experiments.recorder import record_reader
+from experiments.recorder import record_reader, report_writer
 from experiments.recorder.cross_validator import cross_validate
 from experiments.recorder.evaluation_plan import load_plan
 from experiments.recorder.run_key import hash_file, make_run_key
 from models.common import save_json
-from scenarios.scenario_loader import list_scenario_names, load_scenario, merge_parameters
+from scenarios.scenario_loader import available_preprocessors, list_scenario_names, load_scenario, merge_parameters
 from scenarios.training_data import TrainingData
 
 
@@ -28,7 +28,15 @@ def apply_overrides(scenario: dict, overrides: dict = None) -> dict:
     return merged
 
 
-def build_experiment(scenario_name: str, plan_name: str, overrides, data_path) -> dict:
+DATA_SETTING_KEYS = ("dataset", "high_score", "feature_keys", "answers_as_svm_input", "max_missing_features", "min_events")
+
+
+def data_settings_of(settings: dict) -> dict:
+    """選定の設定のうち、「どのデータを、どう選んだか」にあたるものだけ取り出す(レポートに残す)"""
+    return {key: settings[key] for key in DATA_SETTING_KEYS if key in settings}
+
+
+def build_experiment(scenario_name: str, plan_name: str, overrides, data_path, data_settings: dict = None) -> dict:
     # 1. シナリオ・評価計画・データを確かめる(無ければ KeyError / FileNotFoundError)
     if scenario_name not in list_scenario_names():
         raise KeyError(f"未知のシナリオです: {scenario_name}")
@@ -40,7 +48,7 @@ def build_experiment(scenario_name: str, plan_name: str, overrides, data_path) -
     # 2. 結果を左右する条件から、実行キーを作る
     data_hash = hash_file(data_path)
     run_key = make_run_key(scenario["pipeline"], scenario["parameters"], plan, data_hash)
-    return {"scenario": scenario, "plan": plan, "data_hash": data_hash, "run_key": run_key}
+    return {"scenario": scenario, "plan": plan, "data_hash": data_hash, "run_key": run_key, "data_settings": data_settings or {}}
 
 
 def execute_experiment(experiment: dict, data: TrainingData, note: str = "", on_epoch=None) -> dict:
@@ -70,14 +78,20 @@ def execute_experiment(experiment: dict, data: TrainingData, note: str = "", on_
             "labeled_count": len(data.labeled_x),
             "feature_count": int(data.labeled_x.shape[1]),
             "label_counts": dict(Counter(data.labels.tolist())),
+            "total": data.window_counts(),
+            "grouped": data.normal_groups is not None and data.labeled_groups is not None,    # 同じ作業の窓を、同じ分割に入れたか
+            "settings": experiment.get("data_settings", {}),                                  # データセット・高いとみなす点・特徴量など
         },
+        "preprocessing": {"used": scenario.get("preprocessing", []), "written_in_scenario": "preprocessing" in scenario,
+                          "available": available_preprocessors()},
         "git_commit": _current_git_commit(),
         **result,
         "note": note,
     }
 
-    # 3. records/ に1実行1ファイルで保存する
+    # 3. reports/ に、1実行につき、JSON(画面が読む)と md のレポート(人が読む)を保存する
     save_json(record, record_reader.RECORDS_DIR / f"{record_id}.json")
+    report_writer.write_report(record, record_reader.RECORDS_DIR / f"{record_id}.md")
     return record
 
 

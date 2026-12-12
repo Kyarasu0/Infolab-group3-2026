@@ -10,6 +10,7 @@
     {"name": "get_scenario_architecture", "method": "GET", "path": "/api/scenarios/{name}/architecture", "handler_file": "get-scenario-architecture.py", "mode": "any", "description": "学習済みシナリオの、層ごとの構成とパラメータ量を返す"},
     {"name": "get_scenario_parameters", "method": "GET", "path": "/api/scenarios/{name}/parameters", "handler_file": "get-scenario-parameters.py", "mode": "any", "description": "シナリオで使われる全パラメータ(既定値+シナリオの上書き)を返す"},
 
+    {"name": "get_scenario_evaluation", "method": "GET", "path": "/api/scenarios/{name}/evaluation", "handler_file": "get-scenario-evaluation.py", "mode": "any", "description": "シナリオの、使うデータ・評価方法(k分割交差検証)・分割ごとの学習と評価の件数(評価の中の通常と異常も)を返す"},
     {"name": "get_scenario_scatter", "method": "GET", "path": "/api/scenarios/{name}/scatter", "handler_file": "get-scenario-scatter.py", "mode": "any", "description": "学習済みシナリオの、評価用データの散布図(2次元に落とした点)を返す"},
     {"name": "get_scenario_error_distribution", "method": "GET", "path": "/api/scenarios/{name}/error-distribution", "handler_file": "get-scenario-error-distribution.py", "mode": "any", "description": "学習済みシナリオの、再構成誤差の分布と乖離の閾値を返す(オートエンコーダーを使うシナリオのみ)"},
     {"name": "get_data_summary", "method": "GET", "path": "/api/data/summary", "handler_file": "get-data-summary.py", "mode": "any", "description": "学習データの件数と、特徴量ごとの平均・標準偏差を返す"},

@@ -1,0 +1,12 @@
+.section {
+    /* 配置 */
+    padding-top: var(--space-3);
+
+    /* 見た目 */
+    border-top: 1px solid var(--color-line);
+}
+
+.title {
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+}

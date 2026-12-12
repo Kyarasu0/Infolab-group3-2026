@@ -1,0 +1,40 @@
+.bar {
+    /* 配置 */
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: var(--space-3);
+
+    /* 色 */
+    background: var(--color-card);
+
+    /* 見た目 */
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+}
+
+.bar button {
+    /* 配置 */
+    padding: 8px;
+
+    /* 色 */
+    background: none;
+    color: var(--color-sub);
+
+    /* 見た目 */
+    border: 0;
+    border-radius: 8px;
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.bar .on {
+    /* 色 */
+    background: var(--color-main);
+    color: var(--color-main-text);
+
+    /* 文字設定 */
+    font-weight: bold;
+}

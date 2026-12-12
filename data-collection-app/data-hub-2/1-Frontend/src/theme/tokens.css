@@ -1,0 +1,49 @@
+/* 色・角丸・余白・文字の大きさ(data-hub/app.html の変数を、名前を付け直して引き継いだ。ライト / ダークは、OSの設定に従う) */
+:root {
+    /* 色 */
+    --color-bg: #f6f7f9;
+    --color-card: #ffffff;
+    --color-text: #1d2430;
+    --color-sub: #5b6472;
+    --color-line: #d9dee6;
+    --color-main: #1f5f8b;
+    --color-main-text: #ffffff;
+    --color-soft: #e6f0f7;
+    --color-warn: #b3541e;
+    --color-warn-soft: #fbeee6;
+
+    /* 角丸 */
+    --radius-card: 12px;
+    --radius-control: 10px;
+    --radius-pill: 999px;
+
+    /* 余白 */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+
+    /* 文字の大きさ */
+    --font-size-xs: 11px;
+    --font-size-sm: 13px;
+    --font-size-md: 15px;
+    --font-size-lg: 17px;
+    --font-size-xl: 20px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        /* 色(ダーク) */
+        --color-bg: #14171c;
+        --color-card: #1e232b;
+        --color-text: #e8ecf1;
+        --color-sub: #a3adbb;
+        --color-line: #333b47;
+        --color-main: #5fa8d9;
+        --color-main-text: #0d1117;
+        --color-soft: #1f3243;
+        --color-warn: #f0a070;
+        --color-warn-soft: #3a2a20;
+    }
+}

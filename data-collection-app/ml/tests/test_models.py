@@ -49,8 +49,8 @@ def test_svmとクラスタリングは任意の次元で動く(tmp_path):
     data = make_training_data(5)
     svm = SvmClassifier()
     svm.fit(data.labeled_x, data.labels)
-    svm.save(tmp_path / "svm.joblib")
-    assert set(SvmClassifier.load(tmp_path / "svm.joblib").predict(data.labeled_x)) <= {"stress", "fatigue"}
+    svm.save(tmp_path / "svm.npz")
+    assert set(SvmClassifier.load(tmp_path / "svm.npz").predict(data.labeled_x)) <= {"stress", "fatigue"}
     clustering = ClusteringModel()
     clustering.fit(data.labeled_x)
     assert len(clustering.predict(data.labeled_x)) == len(data.labeled_x)
@@ -78,5 +78,5 @@ def test_状態が1種類だけでも_SVMは学習でき_その状態を返す(t
     assert model.predict(x[:3]) == ["fatigue"] * 3
     assert model.predict_proba(x[:2]) == [{"fatigue": 1.0}, {"fatigue": 1.0}]
     assert model.describe()["classes"] == ["fatigue"] and "1種類" in model.describe()["note"]
-    model.save(tmp_path / "svm.joblib")
-    assert SvmClassifier.load(tmp_path / "svm.joblib").predict(x[:1]) == ["fatigue"]
+    model.save(tmp_path / "svm.npz")
+    assert SvmClassifier.load(tmp_path / "svm.npz").predict(x[:1]) == ["fatigue"]

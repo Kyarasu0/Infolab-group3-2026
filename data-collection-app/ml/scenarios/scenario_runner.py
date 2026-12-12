@@ -201,9 +201,9 @@ class ScenarioRunner:
         if self.dagmm:
             self.dagmm.save(directory / "dagmm")
         if self.svm:
-            self.svm.save(directory / "svm.joblib")
+            self.svm.save(directory / "svm.npz")
         for label, model in self.clusterings.items():
-            model.save(directory / "clustering" / f"{label}.joblib")
+            model.save(directory / "clustering" / f"{label}.npz")
 
     @classmethod
     def load(cls, directory) -> "ScenarioRunner":
@@ -219,9 +219,9 @@ class ScenarioRunner:
             runner.autoencoder = Autoencoder.load(directory / "autoencoder")
         if (directory / "dagmm").exists():
             runner.dagmm = Dagmm.load(directory / "dagmm")
-        if (directory / "svm.joblib").exists():
-            runner.svm = SvmClassifier.load(directory / "svm.joblib")
-        for path in sorted((directory / "clustering").glob("*.joblib")):
+        if (directory / "svm.npz").exists():
+            runner.svm = SvmClassifier.load(directory / "svm.npz")
+        for path in sorted((directory / "clustering").glob("*.npz")):
             runner.clusterings[path.stem] = ClusteringModel.load(path)
         return runner
 

@@ -1,0 +1,14 @@
+.main {
+    /* 配置 */
+    max-width: 560px;
+    margin: 0 auto;
+    padding: var(--space-4) var(--space-4) 48px;
+}
+
+.title {
+    /* 配置 */
+    margin: var(--space-2) 0 var(--space-4);
+
+    /* 文字設定 */
+    font-size: var(--font-size-xl);
+}

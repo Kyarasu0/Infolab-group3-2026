@@ -1,0 +1,11 @@
+.sub {
+    /* 配置 */
+    margin: var(--space-1) 0;
+
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+    text-align: center;
+}

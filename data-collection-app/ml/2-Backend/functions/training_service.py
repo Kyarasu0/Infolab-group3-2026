@@ -36,7 +36,7 @@ def train_scenario(name: str, on_epoch=None, overrides: dict = None) -> dict:
     # 1. データを学習用と評価用に分ける
     everything = load_training_data()
     train, test = everything.split(TEST_RATIO, SPLIT_SEED)
-    data_counts = {"total": _counts(everything), "train": _counts(train), "test": _counts(test)}
+    data_counts = {"total": count_windows(everything), "train": count_windows(train), "test": count_windows(test)}
 
     # 2. シナリオの順にモデルを学習し、評価データで指標を出す(overrides: {モデル名: {パラメータ名: 値}} の上書き)
     scenario = _apply_overrides(load_scenario(name), overrides)
@@ -53,11 +53,17 @@ def train_scenario(name: str, on_epoch=None, overrides: dict = None) -> dict:
     return {"scenario": name, "metrics": metrics, "per_model": per_model, "data": data_counts}
 
 
-def _counts(data) -> dict:
+def scenario_data_settings(scenario: dict) -> dict:
+    """シナリオのmdと選定の設定から決まる「どのデータを、どう選ぶか」(レポートに残す)"""
+    from experiments.recorder.experiment_recorder import data_settings_of
+    from functions import process_loader
+    selection_layer = process_loader.load_process("01_selection_layer")
+    return data_settings_of(selection_layer.apply_scenario(selection_layer.load_settings(), scenario))
+
+
+def count_windows(data) -> dict:
     """窓の数(通常・異常。異常は状態ごとの数も)"""
-    by_state = {str(label): int((data.labels == label).sum()) for label in sorted(set(data.labels))}
-    return {"windows": int(len(data.normal_x) + len(data.labeled_x)), "normal": int(len(data.normal_x)),
-            "abnormal": int(len(data.labeled_x)), "by_state": by_state}
+    return data.window_counts()
 
 
 def _apply_overrides(scenario: dict, overrides: dict = None) -> dict:

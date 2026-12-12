@@ -181,7 +181,7 @@ def test_異常だけでも_SVMとクラスタリングは学習される(env):
     assert run["status"] == "learned" and run["learning"]["partial"]
     assert run["learning"]["trained"] == ["svm", "clustering:fatigue", "clustering:stress"]
     assert "autoencoder" in run["learning"]["skipped"]
-    assert (backend_settings.ARTIFACTS_DIR / "partial" / "svm.joblib").exists()
+    assert (backend_settings.ARTIFACTS_DIR / "partial" / "svm.npz").exists()
 
 
 def test_異常が1種類だけなら_AEとクラスタリングだけ学習する(env):
@@ -240,7 +240,7 @@ def test_全体用は_全員の異常な窓を状態ごとにまとめてクラ�
     clusters = run["learning"]["clusters"]
     assert set(clusters) == {"both", "fatigue", "stress"}
     assert all(sum(info["cluster_sizes"]) == info["windows"] and info["method"] == "ward" for info in clusters.values())
-    assert (backend_settings.ARTIFACTS_DIR / "global" / "clustering" / "fatigue.joblib").exists()
+    assert (backend_settings.ARTIFACTS_DIR / "global" / "clustering" / "fatigue.npz").exists()
 
 
 def test_APIで状態を見て_今すぐ1回動かせる(env):

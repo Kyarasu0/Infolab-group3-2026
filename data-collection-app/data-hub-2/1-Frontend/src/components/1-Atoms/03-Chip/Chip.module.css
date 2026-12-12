@@ -1,0 +1,22 @@
+.chip {
+    /* 配置 */
+    padding: 8px 14px;
+
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-text);
+
+    /* 見た目 */
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-pill);
+
+    /* 文字設定 */
+    font-size: 14px;
+}
+
+.on {
+    /* 色 */
+    background: var(--color-main);
+    color: var(--color-main-text);
+    border-color: var(--color-main);
+}

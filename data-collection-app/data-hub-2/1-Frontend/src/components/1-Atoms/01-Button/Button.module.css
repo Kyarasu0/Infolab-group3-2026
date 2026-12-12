@@ -1,0 +1,62 @@
+.button {
+    /* 配置 */
+    padding: 13px var(--space-4);
+
+    /* 見た目 */
+    border: 1px solid transparent;
+    border-radius: var(--radius-card);
+
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+}
+
+.button:disabled {
+    /* 見た目 */
+    opacity: 0.4;
+
+    /* 操作 */
+    cursor: default;
+}
+
+.block {
+    /* 配置 */
+    display: block;
+    width: 100%;
+    margin-top: var(--space-2);
+}
+
+.primary {
+    /* 色 */
+    background: var(--color-main);
+    color: var(--color-main-text);
+
+    /* 文字設定 */
+    font-weight: bold;
+}
+
+.secondary {
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-main);
+    border-color: var(--color-main);
+}
+
+.danger {
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-warn);
+    border-color: var(--color-warn);
+}
+
+.text {
+    /* 色 */
+    background: none;
+    color: var(--color-main);
+
+    /* 配置 */
+    padding: var(--space-2);
+
+    /* 文字設定 */
+    font-size: var(--font-size-md);
+    text-decoration: underline;
+}
