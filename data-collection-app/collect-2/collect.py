@@ -2,7 +2,11 @@
 打鍵データ収集プログラム collect-2（collect/ をもとにした。data-hub-2 が動かす版）
 
 【collect との違い】
-  既定の動きは collect と同じ: 5分の窓を、5分ごとに切る(窓どうしは重ならない)。
+  窓の切り方: **作業の開始・終了の区切りを優先する**。5分は、窓の長さにすぎない。
+    - 窓は、計測の開始時刻から数えて、5分ごとに切る(時計の5分区切りには、合わせない)
+    - 最後の窓は、止めた時刻で終わる(window_end = 止めた時刻。coverage が1より小さい)
+    - 作業が違えば、窓も、raw/ のファイルも、別になる(同じ時計の5分区切りに2つの作業が入っても、混ざらない・上書きしない)
+    - 窓どうしは重ならない(COLLECT_HOP_SEC が窓の長さと同じなら)
   --data-dir  : 保存先の置き場(既定は collect-2/data)。data-hub-2 は、フォームごとに ml/data/<フォルダ> を指定する
   state・ログ : collect/ とは別のフォルダ(collect-2/)に持つ(同時には動かせない。センサは1つのため)
   COLLECT_HOP_SEC(窓をずらす間隔): 既定は窓の長さ(=重ならない)。窓の長さより小さくすると、窓が重なる(試験用。
@@ -629,7 +633,12 @@ def cmd_run(a):
     dirs(reader.now())
     log(f"計測開始（{name}、センサ {sensor}、閾値 {th * 1000:.0f} mg、静止時ノイズ {calib['noise_mg']:.1f} mg、読み取りは別プロセス）")
     t_start = reader.now()
-    ws = math.floor(t_start / H) * H                    # 今の窓の開始（ずらす間隔の時刻にそろえる。窓は ws から W 秒）
+    ws = t_start                                        # 今の窓の開始（計測の開始時刻から。時計の区切りには合わせない。窓は ws から W 秒）
+    # 窓の数え始め(status が、次の窓の保存時刻を出すのに使う)。状態ファイルは、親(start)も書く(pid)ので、書く直前に読み直して、1項目だけ足す
+    latest = load_state() or st
+    latest["measure_start_epoch"] = t_start
+    with open(STATE, "w", encoding="utf-8") as state_file:
+        json.dump(latest, state_file, ensure_ascii=False, indent=2)
 
     def process(ws, we, final=False):
         t_need = min(we + 1.0, reader.now()) if final else we + 1.0
@@ -734,7 +743,7 @@ def cmd_run(a):
         pending = ws                            # 途中の窓は、複数ある(ずらす間隔ごとに始まっている)。全部、途中まで保存する
         while pending < reader.now():
             try:
-                row = process(pending, pending + W, final=True)
+                row = process(pending, min(pending + W, reader.now()), final=True)         # 最後の窓は、止めた時刻で終わる
                 log("途中の窓を保存：" + f"{row['window_start'][11:19]}〜 打鍵 {row.get('n_events', 0)} 回")
             except Exception as e:
                 log(f"⚠ 途中の窓の保存でエラー：{e}")
@@ -777,7 +786,8 @@ def cmd_status(a):
                     print("  " + w)
     if run:
         now = time.time(); hop = CFG["window_hop_sec"]
-        nxt = math.floor((now - CFG["window_sec"] - 1.0) / hop) * hop + CFG["window_sec"] + hop          # 次に終わる窓の終わり
+        origin = st.get("measure_start_epoch") or now                                                       # 窓の数え始め(計測の開始時刻)
+        nxt = origin + max(0, math.ceil((now - 1.0 - origin - CFG["window_sec"]) / hop)) * hop + CFG["window_sec"]   # 次に終わる窓の終わり
         print(f"次の窓の保存：{datetime.fromtimestamp(nxt + 1).strftime('%H:%M:%S')} ごろ（窓 {CFG['window_sec']:g}秒" + ("" if hop == CFG["window_sec"] else f"を、{hop:g}秒ごとにずらして切る") + "）")
 
 
