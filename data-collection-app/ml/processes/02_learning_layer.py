@@ -16,7 +16,7 @@ from sklearn.metrics import silhouette_score
 
 from experiments.recorder import record_reader
 from experiments.recorder.evaluation_plan import load_plan
-from experiments.recorder.experiment_recorder import build_experiment, execute_experiment
+from experiments.recorder.experiment_recorder import build_experiment, execute_experiment, data_settings_of
 from experiments.recorder.run_key import make_run_key
 from models.autoencoder.autoencoder import Autoencoder
 from models.clustering.clustering_model import ClusteringModel
@@ -53,7 +53,7 @@ def _cross_validate(data, settings: dict, path, on_epoch) -> dict:
 
     # 2. 実験の条件と実行キーを作る(kを小さくしたときは、その計画で作る)
     experiment = build_experiment(settings["scenario"], settings["evaluation_plan"],
-                                  settings.get("scenario_overrides") or None, path)
+                                  settings.get("scenario_overrides") or None, path, data_settings=data_settings_of(settings))
     experiment["plan"] = {**plan, "k": k}
     scenario = experiment["scenario"]
     experiment["run_key"] = make_run_key(scenario["pipeline"], scenario["parameters"], experiment["plan"], experiment["data_hash"])
@@ -92,14 +92,14 @@ def _learn_parts(selection, settings: dict, on_epoch=None) -> dict:
     if parts["svm"]:
         svm = SvmClassifier(parameters["svm"])
         svm.fit(data.labeled_x, data.labels)
-        svm.save(out_dir / "svm.joblib")
+        svm.save(out_dir / "svm.npz")
         result["trained"].append("svm")
     else:
         result["skipped"]["svm"] = "異常が2種類以上そろっていません"
     for label in parts["clustering"]:
         model = ClusteringModel(parameters["clustering"])
         model.fit(data.labeled_x[data.labels == label])
-        model.save(out_dir / "clustering" / f"{label}.joblib")
+        model.save(out_dir / "clustering" / f"{label}.npz")
         result["trained"].append(f"clustering:{label}")
     save_json(result, out_dir / "result.json")
     return result
@@ -116,7 +116,7 @@ def learn_global(selection, settings: dict) -> dict:
         model.fit(x)
         assigned = np.array(model.predict(x))
         silhouette = float(silhouette_score(x, assigned)) if len(set(assigned.tolist())) >= 2 and len(x) > len(set(assigned.tolist())) else None
-        model.save(out_dir / "clustering" / f"{label}.joblib")
+        model.save(out_dir / "clustering" / f"{label}.npz")
         clusters[label] = {"windows": int(len(x)), "cluster_sizes": [int((assigned == c).sum()) for c in sorted(set(assigned.tolist()))],
                            "silhouette": silhouette, "method": model.params["method"]}
     save_json({"clusters": clusters}, out_dir / "result.json")

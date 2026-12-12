@@ -1,5 +1,5 @@
 // 画面全体(1枚の縦スクロール): ヘッダー → 選択バー(固定) → 実行状況 → シナリオ一覧 → 入力・過程・出力 → モデルの構成
-//   → 調整用の値と評価(実験) → 結果(指標・学習曲線・散布図・誤差の分布) → 実験の記録 → データの概要
+//   → データと評価(使うデータ・評価方法・件数) → 調整用の値と評価(実験) → 結果(指標・学習曲線・散布図・誤差の分布) → 実験の記録 → データの概要
 // どの ML(個人用 / 全体用)を見るかは、起動したサーバーで決まる(ML_ROLE。全体用のときだけ、3つのモードのパネルが出る)
 import { useMemo } from "react";
 
@@ -17,6 +17,7 @@ import { RunStatus } from "../../3-Organisms/06-RunStatus/RunStatus";
 import { MetricsPanel } from "../../3-Organisms/13-MetricsPanel/MetricsPanel";
 import { FlowDiagram } from "../../3-Organisms/15-FlowDiagram/FlowDiagram";
 import { PipelineView } from "../../3-Organisms/12-PipelineView/PipelineView";
+import { DataEvaluationPanel } from "../../3-Organisms/16-DataEvaluationPanel/DataEvaluationPanel";
 import { SelectionBar } from "../../3-Organisms/11-SelectionBar/SelectionBar";
 import { DataSummary } from "../../3-Organisms/10-DataSummary/DataSummary";
 import { ErrorDistributionPanel } from "../../3-Organisms/09-ErrorDistributionPanel/ErrorDistributionPanel";
@@ -83,6 +84,8 @@ function DashboardBody({ target }: { target: MlTarget }) {
           texts={edits.texts} originalTexts={edits.original} onChange={edits.change} onReset={edits.reset}
           changed={edits.changed} error={edits.error} canLearn={isTrainMode && !dashboard.isBusy && dashboard.selectedName !== null}
           onLearn={() => dashboard.selectedName && dashboard.startJob(() => startLearning(dashboard.selectedName!, edits.changed ? edits.overrides : undefined))} />
+        <DataEvaluationPanel scenarioName={dashboard.selectedName} evaluation={visuals.scenarioEvaluation.data}
+          message={visuals.scenarioEvaluation.message} />
         <ArchitectureViewer architecture={dashboard.architecture} />
         <MetricsPanel scenarioName={dashboard.selectedName} metrics={dashboard.result?.metrics ?? null} />
         <div className={cx("grid2")}>

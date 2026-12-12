@@ -3,8 +3,8 @@ artifacts/
 __pycache__/
 .pytest_cache/
 *.pyc
-experiments/records/*
-!experiments/records/.gitkeep
+# 実験の記録: JSON(画面が読む機械用)は git 管理外、md のレポート(人が読む)は管理する
+reports/*.json
 
 # 取り込んだデータ(窓・作業・答え)の SQLite
 data/*.db
@@ -13,5 +13,5 @@ data/data-version*/*.db
 # 試験用のデータ複製ツール(tools/multiply_windows.py)が作るもの
 artifacts-test/
 artifacts-global/
-experiments/records-test/
+reports-test/
 data/training_data_test.npz

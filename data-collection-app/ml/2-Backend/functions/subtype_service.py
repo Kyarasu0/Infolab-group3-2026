@@ -1,6 +1,6 @@
 """全体用ML: 個人用MLが判定した状態の中で、何番のクラスタ(サブタイプ)かを返す
 
-全員のデータで学習したクラスタリングを使う。まず、全体学習(自動)の artifacts/global/clustering/<状態>.joblib、
+全員のデータで学習したクラスタリングを使う。まず、全体学習(自動)の artifacts/global/clustering/<状態>.npz、
 なければ、検知用に選んだシナリオの学習済みモデル(dataからの学習)のクラスタリング。
 """
 from models.clustering.clustering_model import ClusteringModel
@@ -18,7 +18,7 @@ def feature_keys() -> list:
 
 
 def _model_for(state: str):
-    path = ARTIFACTS_DIR / "global" / "clustering" / f"{state}.joblib"
+    path = ARTIFACTS_DIR / "global" / "clustering" / f"{state}.npz"
     if path.exists():
         return ClusteringModel.load(path)
     name = detection_state.scenario

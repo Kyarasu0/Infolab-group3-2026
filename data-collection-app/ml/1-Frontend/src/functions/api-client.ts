@@ -8,7 +8,7 @@
 import apiList from "@shared/api-list.json";
 import type {
   Architecture, DataSummary, DetectionInfo, ScopeInfo, ErrorDistribution, EvaluationPlan, ExperimentRecord, JobStatus, Mode, ParameterDescriptions, ParameterSet,
-  RecordSummary, RunExperimentRequest, RunExperimentResponse, ScatterData, ScenarioResult, ScenarioSummary,
+  RecordSummary, RunExperimentRequest, RunExperimentResponse, ScatterData, ScenarioEvaluation, ScenarioResult, ScenarioSummary,
 } from "@/functions/api-types";
 
 // どの ML(個人用 / 全体用)のAPIを見るか。開発サーバー(vite.config.ts)が、それぞれのバックエンドへ中継する
@@ -58,6 +58,7 @@ export const fetchScenarios = () => callApi<ScenarioSummary[]>("get_scenarios");
 export const fetchResult = (name: string) => callApi<ScenarioResult>("get_scenario_result", { name });
 export const fetchArchitecture = (name: string) => callApi<Architecture>("get_scenario_architecture", { name });
 export const fetchParameters = (name: string) => callApi<ParameterSet>("get_scenario_parameters", { name });
+export const fetchScenarioEvaluation = (name: string) => callApi<ScenarioEvaluation>("get_scenario_evaluation", { name });
 export const startTraining = (scenario: string) => callApi("post_train", {}, { scenario });
 export const startComparison = () => callApi("post_compare");
 export const fetchCurrentJob = () => callApi<JobStatus>("get_current_job");

@@ -56,7 +56,7 @@ BIND_HOST=$([[ "$LAN" == "1" ]] && echo 0.0.0.0 || echo 127.0.0.1)
 ML_MODE="$MODE" PYTHONPATH=. .venv/bin/uvicorn server:app --app-dir 2-Backend --host "$BIND_HOST" --port "$ML_BACKEND_PORT" &
 BACKEND_PID=$!
 trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT
-# ラズパイは、torch の読み込みに時間がかかるので、最大 ML_START_TIMEOUT_SEC 秒(既定 180)待つ
+# ラズパイは、起動に時間がかかることがあるので、最大 ML_START_TIMEOUT_SEC 秒(既定 180)待つ
 for _ in $(seq 1 "${ML_START_TIMEOUT_SEC:-180}"); do
   curl -sf "http://localhost:${ML_BACKEND_PORT}/api/health" >/dev/null && break
   sleep 1

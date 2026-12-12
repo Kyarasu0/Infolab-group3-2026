@@ -6,6 +6,9 @@ DAGMM(教師なし)で乖離を測り、乖離のある窓だけをSVMで状態�
 ## データ
 - 高いとみなす点: 4
 
+## 評価
+- 計画: kfold-5
+
 ## パイプライン
 1. DAGMM(n_components = 3)[input | features: normal_features, labels: null][output | anomaly_score]
 2. SVM[input | features: features, labels: fatigue_point, stress_point][output | state]

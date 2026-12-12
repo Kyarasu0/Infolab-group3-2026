@@ -10,10 +10,18 @@
     - データセット: data-version1/ml_kyarasu.db
     - 高いとみなす点: 4
 
+    ## 評価
+    - 計画: kfold-5
+
+    ## 前処理
+    - 関数: なし
+
     ## パイプライン
     1. AutoEncoder(latent_dim = 4, hidden_layers = 2)[input | features: normal_features, labels: null][output | latent, decoded]
     2. SVM(C = 3, kernel = rbf)[input | features: latent, labels: fatigue_point, stress_point][output | state]
 
+「## 前処理」の「関数」は、preprocessing/ の前処理関数の名前(カンマ区切り)か、「なし」。省略すると、使わない(レポートに「なし」と残る)。
+「## 評価」の「計画」は、experiments/evaluation_plans/ の名前(k分割交差検証だけ選べる)。省略すると、process_settings.json の値(kfold-5)。
 [input | ...][output | ...] は省略できる。省略したときは、検査も入出力の記録もしない。
 `<- latent` は、`[input | features: latent]` の短い書き方(古い書き方。残してある)。
 """
@@ -28,6 +36,11 @@ MODEL_ALIASES = {
 }
 PIPELINE_HEADING = "パイプライン"
 DATA_HEADING = "データ"
+EVALUATION_HEADING = "評価"
+PREPROCESSING_HEADING = "前処理"
+PREPROCESSING_SETTING = "関数"
+NO_PREPROCESSING = "なし"
+EVALUATION_PLAN_SETTING = "計画"
 DATASET_SETTING = "データセット"
 HIGH_SCORE_SETTING = "高いとみなす点"
 DATA_FEATURES_SETTING = "特徴量"
@@ -52,6 +65,8 @@ PIPELINE_LINE = re.compile(
     r"(?:<-\s*(?P<input>[A-Za-z_]+))?\s*$")
 INPUT_KEY = re.compile(r"\b(features|labels)\s*:")
 SETTING_LINE = re.compile(r"^-\s*(?P<key>[^:：]+)[:：]\s*(?P<value>.+)$")
+FUNCTION_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+PLAN_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 INTEGER_TEXT = re.compile(r"^[+-]?\d+$")
 FLOAT_TEXT = re.compile(r"^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
 
@@ -59,12 +74,16 @@ FLOAT_TEXT = re.compile(r"^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
 def parse_scenario_markdown(text: str) -> dict:
     """mdの文字列を、description / anomaly_gate / parameters / pipeline を持つ辞書にする"""
     # 1. 行を「説明・設定」と「パイプライン」の2つの区画に分ける
-    header_lines, data_lines, pipeline_lines = _split_sections(text)
+    header_lines, data_lines, evaluation_lines, preprocessing_lines, pipeline_lines = _split_sections(text)
 
     # 2. 各区画を読む
     scenario = _parse_header(header_lines)
     if data_lines:
         scenario["data"] = _parse_data(data_lines)
+    if evaluation_lines:
+        scenario.update(_parse_evaluation(evaluation_lines))
+    if preprocessing_lines:
+        scenario.update(_parse_preprocessing(preprocessing_lines))
     scenario["parameters"], scenario["pipeline"] = _parse_pipeline(pipeline_lines)
 
     # 3. 値が無い項目は、辞書に入れない(JSON時代と同じ形にする)
@@ -74,7 +93,7 @@ def parse_scenario_markdown(text: str) -> dict:
 
 
 def _split_sections(text: str) -> tuple:
-    sections = {"header": [], DATA_HEADING: [], PIPELINE_HEADING: []}
+    sections = {"header": [], DATA_HEADING: [], EVALUATION_HEADING: [], PREPROCESSING_HEADING: [], PIPELINE_HEADING: []}
     current = "header"
 
     for line_number, raw_line in enumerate(text.splitlines(), start=1):
@@ -82,7 +101,7 @@ def _split_sections(text: str) -> tuple:
         if line.startswith("## "):
             current = line[3:].strip()
             if current not in sections:
-                raise ValueError(f"{line_number}行目: 未知の区画です(「{DATA_HEADING}」か「{PIPELINE_HEADING}」): {current}")
+                raise ValueError(f"{line_number}行目: 未知の区画です(「{DATA_HEADING}」「{EVALUATION_HEADING}」「{PREPROCESSING_HEADING}」「{PIPELINE_HEADING}」のどれか): {current}")
             continue
         if not line:
             continue
@@ -90,7 +109,7 @@ def _split_sections(text: str) -> tuple:
 
     if not sections[PIPELINE_HEADING]:
         raise ValueError(f"「## {PIPELINE_HEADING}」の下に、モデルを1つ以上書いてください")
-    return sections["header"], sections[DATA_HEADING], sections[PIPELINE_HEADING]
+    return sections["header"], sections[DATA_HEADING], sections[EVALUATION_HEADING], sections[PREPROCESSING_HEADING], sections[PIPELINE_HEADING]
 
 
 def _parse_header(header_lines: list) -> dict:
@@ -144,6 +163,39 @@ def _parse_data(data_lines: list) -> dict:
         else:
             raise ValueError(f"{line_number}行目: 「{DATA_HEADING}」に、未知の設定があります: {key}")
     return data
+
+
+def _parse_evaluation(evaluation_lines: list) -> dict:
+    """「## 評価」の区画: 評価計画の名前(中身は experiments/evaluation_plans/ のJSON)"""
+    evaluation = {}
+    for line_number, line in evaluation_lines:
+        match = SETTING_LINE.match(line)
+        if not match:
+            raise ValueError(f"{line_number}行目: 設定は「- 名前: 値」の形で書いてください: {line}")
+        key, value = match["key"].strip(), match["value"].strip()
+        if key != EVALUATION_PLAN_SETTING:
+            raise ValueError(f"{line_number}行目: 「{EVALUATION_HEADING}」に、未知の設定があります: {key}")
+        if not PLAN_NAME.match(value):
+            raise ValueError(f"{line_number}行目: {key} は、評価計画の名前(英数字と - _)で書いてください: {value}")
+        evaluation["evaluation_plan"] = value
+    return evaluation
+
+
+def _parse_preprocessing(preprocessing_lines: list) -> dict:
+    """「## 前処理」の区画: 使う前処理関数の名前(「なし」なら、使わない=空の並び)"""
+    preprocessing = {}
+    for line_number, line in preprocessing_lines:
+        match = SETTING_LINE.match(line)
+        if not match:
+            raise ValueError(f"{line_number}行目: 設定は「- 名前: 値」の形で書いてください: {line}")
+        key, value = match["key"].strip(), match["value"].strip()
+        if key != PREPROCESSING_SETTING:
+            raise ValueError(f"{line_number}行目: 「{PREPROCESSING_HEADING}」に、未知の設定があります: {key}")
+        names = [] if value == NO_PREPROCESSING else _split_names(value)
+        if NO_PREPROCESSING in names or any(not FUNCTION_NAME.match(name) for name in names):
+            raise ValueError(f"{line_number}行目: {key} は、前処理関数の名前(英数字と _)をカンマで区切るか、「{NO_PREPROCESSING}」だけにしてください: {value}")
+        preprocessing["preprocessing"] = names
+    return preprocessing
 
 
 def _split_names(text: str) -> list:

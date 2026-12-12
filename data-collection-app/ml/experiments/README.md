@@ -6,13 +6,14 @@
 ```text
 experiments/
 ├── evaluation_plans/   # 評価計画(データの分け方・kの値)のJSON
-├── records/            # 実験の記録(1実行1JSON。git管理外。.gitkeepのみ追跡)
+(実験の記録は、ml/reports/ に置く。1実行につき、画面が読むJSONと、人が読むmdのレポート)
 └── recorder/           # 記録者のプログラム
     ├── evaluation_plan.py       # 評価計画のJSONを読んで検証する
     ├── data_splitter.py         # holdout / kfold でデータを分ける
     ├── cross_validator.py       # 分割ごとに学習・評価し、平均と標準偏差を出す
     ├── run_key.py               # 「同じ条件の実行か」を見分けるキー(ハッシュ)を作る
-    ├── experiment_recorder.py   # 実験を実行して、records/ に書く
+    ├── experiment_recorder.py   # 実験を実行して、reports/ に書く(JSONと、mdのレポート)
+    ├── report_writer.py         # 記録から、人が読むmdのレポートを作る
     └── record_reader.py         # 記録の一覧・詳細・同じ条件の検索
 ```
 
@@ -20,7 +21,7 @@ experiments/
 1. 選ぶ(フロントの「実験」、または `POST /api/experiments/run`): シナリオ・評価計画・パラメータの上書き・メモ
 2. 実行キーを作る。同じキーの記録があれば、実行せずにその記録を返す(`force: true` で、もう一度実行する)
 3. 評価計画に沿ってデータを分け、分割ごとに学習・評価する
-4. 結果を `records/` に1ファイルで書く
+4. 結果を `reports/` に書く(1実行につき、JSON と md のレポート)
 
 交差検証は「この設定が良いか」を測るためのもので、予測用のモデルは作りません。
 予測用のモデルを作る(データの7割で学習し、残り3割で評価して保存する)のは、`POST /api/train` です。
@@ -48,8 +49,9 @@ experiments/
 合成後のパラメータ・pipeline・評価計画・データファイルのハッシュから作ります(`1.0` と `1` は同じ値として扱う)。
 パラメータ・評価計画・データのどれかが変われば、別の実行になります。
 
-## 記録(records/*.json)
-ファイル名は `YYYY-MM-DD-HHMMSS-<シナリオ>-<実行キー8文字>.json` です。
+## 記録とレポート(`ml/reports/`)
+1実行につき、同じ名前で2つ書きます: `YYYY-MM-DD-HHMMSS-<シナリオ>-<実行キー8文字>.json`(画面が読む。git管理外)と、同じ名前の `.md`(人が読むレポート。git で管理する)。
+レポートの中身は `ml/reports/README.md` を見てください。
 
 | 項目 | 内容 |
 |---|---|
@@ -58,8 +60,10 @@ experiments/
 | `parameters` | 実際に使った全パラメータ(既定値+上書き) |
 | `evaluation_plan` | 使った評価計画 |
 | `data` | データのハッシュ・件数(通常・ラベル付き)・特徴量の数・ラベルごとの件数 |
+| `data.total` / `data.settings` / `data.grouped` | 全体の件数(通常・異常・状態ごと) / 使った設定(データセット・高いとみなす点・特徴量) / 作業単位で分けたか |
+| `preprocessing` | 使った前処理関数(`used`)・使える前処理関数(`available`) |
 | `git_commit` | 実行時のコードのcommit |
-| `folds` | foldごとの指標 |
+| `folds` | foldごとの指標と、学習側・評価側の件数(`data.train` / `data.test`) |
 | `summary` | 指標ごとの平均と標準偏差 |
 | `seconds` | かかった時間 |
 | `note` | メモ |

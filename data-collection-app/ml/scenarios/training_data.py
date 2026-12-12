@@ -43,6 +43,12 @@ class TrainingData:
             arrays["labeled_groups"] = self.labeled_groups
         np.savez(npz_path, **arrays)
 
+    def window_counts(self) -> dict:
+        """窓の件数(通常・異常。異常は状態ごとの数も)"""
+        by_state = {str(label): int((self.labels == label).sum()) for label in sorted(set(self.labels))}
+        return {"windows": int(len(self.normal_x) + len(self.labeled_x)), "normal": int(len(self.normal_x)),
+                "abnormal": int(len(self.labeled_x)), "by_state": by_state}
+
     def subset(self, normal_rows, labeled_rows) -> "TrainingData":
         """指定した行だけを取り出した、新しいデータ(グループ・答えの列数も引き継ぐ)"""
         pick = lambda values, rows: None if values is None else values[rows]

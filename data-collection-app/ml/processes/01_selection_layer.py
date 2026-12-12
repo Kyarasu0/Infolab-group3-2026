@@ -44,7 +44,7 @@ def load_settings() -> dict:
 
 
 def apply_scenario(settings: dict, scenario: dict) -> dict:
-    """シナリオの「## データ」と features の書き方を、選定の設定に重ねる(高いとみなす点・特徴量の列・答えを入力にするか)"""
+    """シナリオの「## データ」「## 評価」と features の書き方を、選定の設定に重ねる(高いとみなす点・特徴量の列・答えを入力にするか・評価計画)"""
     from scenarios.scenario_loader import uses_answers
     data = scenario.get("data") or {}
     merged = {**settings, "answers_as_svm_input": uses_answers(scenario)}
@@ -54,6 +54,8 @@ def apply_scenario(settings: dict, scenario: dict) -> dict:
         merged["high_score"] = data["high_score"]
     if data.get("features"):
         merged["feature_keys"] = data["features"]
+    if scenario.get("evaluation_plan"):
+        merged["evaluation_plan"] = scenario["evaluation_plan"]
     return merged
 
 
