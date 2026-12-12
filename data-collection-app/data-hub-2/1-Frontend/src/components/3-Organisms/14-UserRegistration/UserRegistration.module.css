@@ -1,0 +1,12 @@
+.details {
+    /* 配置 */
+    margin: var(--space-3) 0;
+}
+
+.summary {
+    /* 色 */
+    color: var(--color-main);
+
+    /* 文字設定 */
+    cursor: pointer;
+}

@@ -1,0 +1,12 @@
+.card {
+    /* 配置 */
+    padding: var(--space-4);
+    margin-bottom: 14px;
+
+    /* 色 */
+    background: var(--color-card);
+
+    /* 見た目 */
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+}

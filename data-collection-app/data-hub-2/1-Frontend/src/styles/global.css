@@ -1,0 +1,31 @@
+/* 画面全体の共通設定(リセットと、背景・文字) */
+* {
+    /* 大きさの計算 */
+    box-sizing: border-box;
+}
+
+body {
+    /* 配置 */
+    margin: 0;
+
+    /* 色 */
+    background: var(--color-bg);
+    color: var(--color-text);
+
+    /* 文字設定 */
+    font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    font-size: var(--font-size-md);
+}
+
+button {
+    /* 文字設定 */
+    font: inherit;
+
+    /* 操作 */
+    cursor: pointer;
+}
+
+h1, h2, h3 {
+    /* 配置 */
+    margin: 0;
+}

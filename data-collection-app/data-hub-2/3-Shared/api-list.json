@@ -1,0 +1,29 @@
+{
+  "description": "APIの一覧。フロント(1-Frontend)とバックエンド(2-Backend)の両方が読む。name は、バックエンドの関数名(handler_file のファイル名の「-」を「_」にしたもの)。失敗したときは、HTTPのエラーと、{\"detail\": \"日本語の理由\"} を返す。",
+  "apis": [
+    {"name": "get_health", "method": "GET", "path": "/api/health", "handler_file": "get-health.py", "description": "バックエンドが動いているかを返す"},
+
+    {"name": "get_users", "method": "GET", "path": "/api/users", "handler_file": "get-users.py", "description": "登録された利用者の一覧を返す(記録の件数つき)"},
+    {"name": "post_user", "method": "POST", "path": "/api/users", "handler_file": "post-user.py", "status_code": 201, "description": "利用者を登録する(利用者IDは、計測データのフォルダ名になる)"},
+    {"name": "put_user", "method": "PUT", "path": "/api/users/{user_id}", "handler_file": "put-user.py", "description": "利用者の表示名・メモ・参加中かを直す(送った項目だけ書き換える。参加を終えた人は、active を false にする)"},
+
+    {"name": "get_features", "method": "GET", "path": "/api/features", "handler_file": "get-features.py", "description": "特徴量の一覧を返す(使われているフォームの数つき)"},
+    {"name": "post_feature", "method": "POST", "path": "/api/features", "handler_file": "post-feature.py", "status_code": 201, "description": "特徴量を新しく作る"},
+    {"name": "put_feature", "method": "PUT", "path": "/api/features/{feature_id}", "handler_file": "put-feature.py", "description": "特徴量を編集する"},
+    {"name": "delete_feature", "method": "DELETE", "path": "/api/features/{feature_id}", "handler_file": "delete-feature.py", "description": "特徴量を削除する(フォームで使われているものは、削除できない)"},
+
+    {"name": "get_forms", "method": "GET", "path": "/api/forms", "handler_file": "get-forms.py", "description": "フォームの一覧を返す(開始前アンケートと終了後アンケートの特徴量を、順に含む)"},
+    {"name": "post_form", "method": "POST", "path": "/api/forms", "handler_file": "post-form.py", "status_code": 201, "description": "フォームを新しく作る(名前・保存先のフォルダ・開始前アンケートと終了後アンケートの特徴量の順)"},
+    {"name": "put_form", "method": "PUT", "path": "/api/forms/{form_id}", "handler_file": "put-form.py", "description": "フォームを編集する(名前・保存先のフォルダ・開始前アンケートと終了後アンケートの特徴量の順)"},
+    {"name": "delete_form", "method": "DELETE", "path": "/api/forms/{form_id}", "handler_file": "delete-form.py", "description": "フォームを削除する(そのフォームの答えも消える)"},
+
+    {"name": "get_active_session", "method": "GET", "path": "/api/sessions/active", "handler_file": "get-active-session.py", "description": "いま計測中・入力待ちの作業を返す(なければ null)。画面を開き直したときに、続きから始めるため"},
+    {"name": "post_session", "method": "POST", "path": "/api/sessions", "handler_file": "post-session.py", "status_code": 201, "description": "利用者とフォームを選んでスタートする(開始前アンケートの答えと一緒に。collect-2 の計測を始める。作業は、同時に1つだけ)"},
+    {"name": "get_calibration", "method": "GET", "path": "/api/sessions/{session_id}/calibration", "handler_file": "get-calibration.py", "description": "計測の準備(ノイズ設定: 静止・30秒のタイピング)の段階を返す。画面が1秒ごとに読む"},
+    {"name": "post_recalibration", "method": "POST", "path": "/api/sessions/{session_id}/recalibrate", "handler_file": "post-recalibration.py", "description": "計測の準備をやり直す(打鍵が少なかったときなど)"},
+    {"name": "post_session_end", "method": "POST", "path": "/api/sessions/{session_id}/end", "handler_file": "post-session-end.py", "description": "「作業終わり」: 計測を止める。終了後アンケートがあれば入力待ち(answering)に、なければ、記録して終わり(done)にする"},
+    {"name": "post_session_cancel", "method": "POST", "path": "/api/sessions/{session_id}/cancel", "handler_file": "post-session-cancel.py", "description": "作業を中止する(計測を止めて、記録しない)"},
+    {"name": "post_answer", "method": "POST", "path": "/api/sessions/{session_id}/answers", "handler_file": "post-answer.py", "status_code": 201, "description": "作業終わりのあと、終了後アンケートの答えを記録する(開始前アンケートの答えと合わせて、1つの記録になる)"},
+    {"name": "get_answers", "method": "GET", "path": "/api/forms/{form_id}/answers", "handler_file": "get-answers.py", "description": "フォームの記録(作業の時刻と、開始前・終了後の答え)を、新しい順に返す(limit で件数を指定)"}
+  ]
+}

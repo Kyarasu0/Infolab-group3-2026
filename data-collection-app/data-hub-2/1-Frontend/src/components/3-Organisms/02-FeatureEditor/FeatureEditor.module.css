@@ -1,0 +1,29 @@
+.chips {
+    /* 配置 */
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.numbers {
+    /* 配置 */
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: var(--space-2);
+}
+
+.note {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.problem {
+    /* 色 */
+    color: var(--color-warn);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}

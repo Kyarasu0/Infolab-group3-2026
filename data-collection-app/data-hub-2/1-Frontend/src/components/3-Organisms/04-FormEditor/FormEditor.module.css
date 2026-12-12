@@ -1,0 +1,33 @@
+.folder {
+    /* 配置 */
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.prefix {
+    /* 配置 */
+    flex-shrink: 0;
+
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.note {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.problem {
+    /* 色 */
+    color: var(--color-warn);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}

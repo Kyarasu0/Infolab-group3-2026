@@ -1,0 +1,123 @@
+"""作業のスタート・終わりで、collect-2 の計測を始める・止める(data-hub/collect_control_by_Kyarasu.py と同じ動き)
+
+  start(session_id, collect_name, data_dir): collect-2 の collect.py start --name <名前> --data-dir <保存先>(裏で起動)し、準備のログを見張る
+  stop(session_id, collect_name)            : collect.py stop(途中の窓を保存)
+
+COLLECT_AUTOSTART=1 のときだけ動く(センサのない PC では、何もしない。フォームの動作だけ試せる)。
+collect-2 は、collect と同じ5分の窓の計測で、保存先を指定できる。保存先は、フォームごとの ml/data/<フォルダ>/。
+collect.py start は、静止5秒+タイピング30秒の準備(ノイズ設定)をする(約40秒)。その間の合図は、calibration_status から画面に出す。
+環境変数: COLLECT_DIR(collect.py のフォルダ)、COLLECT_COMMAND(起動の命令。既定は python3 collect.py)、COLLECT_MAC(機種名)
+"""
+import json
+import os
+import shlex
+import signal
+import subprocess
+import threading
+from typing import Optional
+
+from functions import backend_settings, calibration_status
+
+LOG_FILE_NAME = "start_by_data_hub_2.log"
+_stopping: dict = {}      # 名前 -> 止めている最中のスレッド(止まりきる前に、始め直さないため)
+_starting: dict = {}      # 作業の番号 -> 準備(約40秒)の途中の collect.py start(途中で止めるとき、止める)
+
+
+def enabled() -> bool:
+    return backend_settings.collect_enabled()
+
+
+def _command(*args: str) -> list:
+    # collect.py は、ラズパイの python3(numpy・smbus2 入り)で動かす。このバックエンドの仮想環境の python ではない
+    base = shlex.split(os.getenv("COLLECT_COMMAND", "")) or ["python3", "collect.py"]
+    return [*base, *args]
+
+
+def _running_pid(folder) -> Optional[int]:
+    """そのフォルダの collect が、裏で動いているときの、プロセス番号。動いていなければ None"""
+    try:
+        pid = json.loads((folder / ".collect_state.json").read_text(encoding="utf-8")).get("pid")
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def _collect_pid() -> Optional[int]:
+    """裏で動いている collect-2 の計測のプロセス番号。動いていなければ None"""
+    return _running_pid(backend_settings.COLLECT_DIR)
+
+
+def collect1_running() -> bool:
+    """data-hub が使う collect(窓を重ねない版)が、動いているか(センサは、同時に1つだけしか読めない)"""
+    return enabled() and _running_pid(backend_settings.COLLECT1_DIR) is not None
+
+
+def _make_sure_stopped() -> None:
+    """前の計測が残っていたら、止まるまで待つ(残っていると、新しい準備をせずに「すでに計測中」で終わるため)"""
+    for _ in range(3):
+        if _collect_pid() is None:
+            return
+        subprocess.run(_command("stop"), cwd=backend_settings.COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+
+
+def _stop_sensing_app() -> None:
+    """センシングアプリが、センサを読んでいたら、止める(動いていなければ、何も起きない)"""
+    script = backend_settings.SENSING_DIR / "stop.sh"
+    if script.is_file():
+        subprocess.run(["bash", str(script)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+
+
+def _start(session_id: int, collect_name: str, data_dir) -> None:
+    pending = _stopping.get(collect_name)
+    if pending and pending.is_alive():                        # 止まるのを待ってから、始める
+        pending.join(timeout=70)
+    try:
+        _stop_sensing_app()                                   # センサの取り合いで、どちらのデータも壊れないようにする
+        _make_sure_stopped()
+        backend_settings.COLLECT_DIR.mkdir(parents=True, exist_ok=True)
+        log_path = backend_settings.COLLECT_DIR / LOG_FILE_NAME
+        offset = log_path.stat().st_size if log_path.exists() else 0       # 今回の起動で書かれた分だけを読む
+        log = open(log_path, "a", encoding="utf-8")
+        process = subprocess.Popen(
+            _command("start", "--name", collect_name, "--mac", os.getenv("COLLECT_MAC", ""), "--data-dir", str(data_dir)), cwd=backend_settings.COLLECT_DIR,
+            stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+            env={**os.environ, "PYTHONUNBUFFERED": "1"})         # 合図の行が、すぐログに出るようにする
+        _starting[session_id] = process
+        calibration_status.watch(session_id, log_path, offset, process)
+    except Exception as error:                                # 計測が始められなくても、フォームの動作は止めない
+        calibration_status.mark_error(session_id, f"計測を始められませんでした: {error}")
+
+
+def start(session_id: int, collect_name: str, data_dir) -> bool:
+    """計測を始める(すぐ返る。準備の進み具合は calibration_status で読む)"""
+    if not enabled():
+        return False
+    calibration_status.mark_preparing(session_id)             # 前回の準備の結果が、画面に残らないようにする
+    threading.Thread(target=_start, args=(session_id, collect_name, data_dir), daemon=True, name=f"collect-start-{session_id}").start()
+    return True
+
+
+def _stop(session_id: int, collect_name: str) -> None:
+    starting = _starting.pop(session_id, None)                # 準備の途中なら、準備ごと止める(止めないと、あとで計測が勝手に始まる)
+    if starting is not None and starting.poll() is None:
+        try:
+            os.killpg(starting.pid, signal.SIGTERM)
+            starting.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        calibration_status.mark_error(session_id, "準備の途中で止めました")
+    try:
+        subprocess.run(_command("stop"), cwd=backend_settings.COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    except Exception as error:
+        print(f"[collect] {collect_name}: 計測を止められませんでした: {error}", flush=True)
+
+
+def stop(session_id: int, collect_name: str) -> bool:
+    """計測を止める(止まるのを待たずに、すぐ返る)"""
+    if not enabled():
+        return False
+    thread = threading.Thread(target=_stop, args=(session_id, collect_name), daemon=True, name=f"collect-stop-{session_id}")
+    _stopping[collect_name] = thread
+    thread.start()
+    return True

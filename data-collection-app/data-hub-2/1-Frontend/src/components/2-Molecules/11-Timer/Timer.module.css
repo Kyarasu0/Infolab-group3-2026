@@ -1,0 +1,11 @@
+.timer {
+    /* 配置 */
+    margin: var(--space-2) 0;
+
+    /* 文字設定 */
+    font-size: 44px;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 1px;
+    text-align: center;
+}

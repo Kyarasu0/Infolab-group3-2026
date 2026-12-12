@@ -1,0 +1,21 @@
+.field {
+    /* 配置 */
+    width: 100%;
+    padding: 10px;
+
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-text);
+
+    /* 見た目 */
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+
+    /* 文字設定 */
+    font: inherit;
+}
+
+.multiline {
+    /* 配置 */
+    min-height: 70px;
+}
