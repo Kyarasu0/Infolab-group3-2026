@@ -6,6 +6,8 @@
 data-collection-app/
 ├── collect/      計測(中西): collect.py と adxl345.py。センサの付いた Raspberry Pi で動く
 ├── data-hub/     アンケートと、窓・答えの結び付け(林)。作業の開始・休憩・終了のボタンで、collect を動かす
+├── collect-2/    collect と同じ5分の窓の計測(保存先を指定できる)。data-hub-2 が動かす
+├── data-hub-2/   フォームを作って(開始前・終了後アンケート)、スタート → 計測(collect-2)→ 作業終わり → 入力。画面は 5180
 ├── ml/           機械学習(川野)。個人用でも全体用でも、同じものを使う(ML_ROLE で切り替え)
 ├── setup.sh      初回だけ
 ├── start.sh      2回目以降の起動(pi / server / all)
@@ -15,11 +17,12 @@ data-collection-app/
 ## 起動
 ```bash
 data-collection-app/setup.sh            # 初回だけ
-data-collection-app/start.sh pi         # ラズパイ側: data-hub + ml(個人用)。「作業開始」で collect が動く
+data-collection-app/start.sh pi         # ラズパイ側: data-hub + data-hub-2 + ml(個人用)。data-hub の「作業開始」で collect、data-hub-2 の「スタート」で collect-2 が動く
 data-collection-app/start.sh server     # サーバー側: ml(全体用)
-data-collection-app/start.sh            # センサのないPCで試す(data-hub + ml(個人用)。collect は動かさない)
+data-collection-app/start.sh            # センサのないPCで試す(data-hub + data-hub-2 + ml(個人用)。計測は動かさない)
 ```
-起動すると、アンケート・学習の画面・API 仕様の URL が表示されます。
+起動すると、アンケート・data-hub-2(フォーム作成・入力。`http://<ラズパイのIP>:5180`)・学習の画面・API 仕様の URL が表示されます。
+collect と collect-2 は、どちらもセンサを読むので、片方が計測中のあいだは、もう片方は始められません。
 
 ## データの流れ
 1. 作業開始ボタン → `collect` が計測を始める。5分ごとの窓が、`data-hub` と `ml` に送られる(データが少ない窓は送らない)。
@@ -54,8 +57,8 @@ curl -X POST http://localhost:8000/api/v1/users -H "Content-Type: application/js
   ```bash
   # 「Anywhere」で開けてしまった場合は、先に消す(IPv4 と IPv6 の両方が消える)
   sudo ufw delete allow 8000/tcp ; sudo ufw delete allow 5173/tcp ; sudo ufw delete allow 8003/tcp ; sudo ufw delete allow 8001/tcp
-  # 同じ LAN からだけ、開ける(アンケート 8000、学習の画面 5173、センシングアプリ 8003、ML の API 8001)
-  for p in 8000 5173 8003 8001; do sudo ufw allow from 192.168.11.0/24 to any port $p proto tcp; done
+  # 同じ LAN からだけ、開ける(アンケート 8000、学習の画面 5173、data-hub-2 の画面 5180、センシングアプリ 8003、ML の API 8001)
+  for p in 8000 5173 5180 8003 8001; do sudo ufw allow from 192.168.11.0/24 to any port $p proto tcp; done
   sudo ufw status numbered      # 「192.168.11.0/24」からだけの許可になっていることを確かめる
   ```
 - ログ: 計測は `collect/start_by_Kyarasu.log` と `collect/data/<名前>/`、サーバ側は tmux の画面に出る。

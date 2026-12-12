@@ -5,7 +5,7 @@
 #   data-collection-app/stop.sh
 #
 # 【全体の流れ】
-# 1. 計測(collect.py)を、途中の窓を保存して止める
+# 1. 計測(collect・collect-2 の collect.py)を、途中の窓を保存して止める
 # 2. この data-collection-app の中で動いている、start.sh・data-hub・ml(API と学習の画面)を探す
 #    (別の場所の同じ名前のプログラムや、いま使っているシェルは、止めない)
 # 3. 止まるのを待ち、止まらなければ強制的に止める
@@ -16,9 +16,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 ROOT="$PWD"
 
 # 1. 計測を止める(動いていなければ、「動いていません」と出るだけ)
-if [[ -f collect/.collect_state.json ]]; then
-  (cd collect && python3 collect.py stop) || true
-fi
+for folder in collect collect-2; do
+  if [[ -f $folder/.collect_state.json ]]; then
+    (cd "$folder" && python3 collect.py stop) || true
+  fi
+done
 
 # 2. 止める相手を探す: 作業フォルダが、この中にあって、命令が、起動したものと同じ形のもの
 protected=" $$ "
@@ -57,8 +59,8 @@ else
   echo "[stop] ${#targets[@]} 個のプログラムを止めました"
 fi
 
-# 4. ポートが空いたか確かめる(8000 アンケート、8001 ML 個人用、8002 ML 全体用、5173 学習の画面)
-busy="$(ss -ltn 2>/dev/null | awk '{print $4}' | grep -E ':(8000|8001|8002|5173)$' | tr '\n' ' ')"
+# 4. ポートが空いたか確かめる(8000 アンケート、8001 ML 個人用、8002 ML 全体用、5173 学習の画面、8010 data-hub-2 のバックエンド、5180 data-hub-2 の画面)
+busy="$(ss -ltn 2>/dev/null | awk '{print $4}' | grep -E ':(8000|8001|8002|5173|8010|5180)$' | tr '\n' ' ')"
 if [[ -n "$busy" ]]; then
   echo "[stop] まだ使われているポートがあります: $busy(別のプログラムが使っているかもしれません)"
 else
