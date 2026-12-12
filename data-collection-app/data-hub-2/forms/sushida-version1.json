@@ -1,0 +1,63 @@
+{
+  "format": "data-hub-2-form",
+  "version": 1,
+  "form": {
+    "name": "寿司打 Version1",
+    "data_folder": "sushida-version1",
+    "before": [],
+    "after": [
+      "正しく打ったキーの数",
+      "平均キータイプ数(速さ)",
+      "ミスタイプ数",
+      "状況(疲労)",
+      "状況(ストレス)"
+    ]
+  },
+  "features": [
+    {
+      "name": "正しく打ったキーの数",
+      "description": "寿司打のリザルト画面に出る",
+      "kind": "number",
+      "options": [],
+      "min_value": null,
+      "max_value": null,
+      "unit": "回"
+    },
+    {
+      "name": "平均キータイプ数(速さ)",
+      "description": "寿司打のリザルト画面に出る",
+      "kind": "number",
+      "options": [],
+      "min_value": null,
+      "max_value": null,
+      "unit": "回/秒"
+    },
+    {
+      "name": "ミスタイプ数",
+      "description": "寿司打のリザルト画面に出る",
+      "kind": "number",
+      "options": [],
+      "min_value": null,
+      "max_value": null,
+      "unit": "回"
+    },
+    {
+      "name": "状況(疲労)",
+      "description": "疲労の理由になるような要因があれば記述",
+      "kind": "text",
+      "options": [],
+      "min_value": null,
+      "max_value": null,
+      "unit": ""
+    },
+    {
+      "name": "状況(ストレス)",
+      "description": "ストレスの理由になるような要因があれば記述",
+      "kind": "text",
+      "options": [],
+      "min_value": null,
+      "max_value": null,
+      "unit": ""
+    }
+  ]
+}

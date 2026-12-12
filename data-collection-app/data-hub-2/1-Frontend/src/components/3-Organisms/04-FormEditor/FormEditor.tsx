@@ -20,14 +20,16 @@ interface FormEditorProps {
   onSubmit: (input: FormInput) => void;
   onDelete: () => void;
   onBack: () => void;
+  onExport: () => void;              // 共有用に書き出す(保存済みの内容が書き出される)
   onCreateFeature: (draft: FormDraft, section: Section) => void;
 }
 
-export function FormEditor({ form, draft: initialDraft, features, busy, onSubmit, onDelete, onBack, onCreateFeature }: FormEditorProps) {
+export function FormEditor({ form, draft: initialDraft, features, busy, onSubmit, onDelete, onBack, onExport, onCreateFeature }: FormEditorProps) {
   const [draft, setDraft] = useState<FormDraft>(() => initialDraft ?? (form ? draftFromForm(form) : emptyFormDraft()));
   const change = (changes: Partial<FormDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const locked = form !== null && form.record_count > 0;      // 記録があるフォームは、保存先を変えられない
   const problems = formProblems(draft, locked);
+  const unsaved = form !== null && JSON.stringify(draft) !== JSON.stringify(draftFromForm(form));   // 書き出されるのは、保存済みの内容
 
   return (
     <>
@@ -54,6 +56,12 @@ export function FormEditor({ form, draft: initialDraft, features, busy, onSubmit
         {problems.length > 0 && <p className={styles.problem}>{problems.join(" / ")}</p>}
         <Button variant="primary" block disabled={problems.length > 0 || busy} onClick={() => onSubmit(draftToFormInput(draft))}>保存</Button>
       </Card>
+      {form && (
+        <Card>
+          <Button variant="secondary" block disabled={unsaved || busy} onClick={onExport}>共有用に書き出す</Button>
+          <p className={styles.note}>{unsaved ? "先に保存してください(書き出されるのは、保存済みの内容です)。" : "data-hub-2/forms/ に書き出します。git に追加して push すると、他の人が取り込めます。"}</p>
+        </Card>
+      )}
       {form && (
         <ConfirmButton label="このフォームを削除" confirmLabel="本当に削除" disabled={busy}
           message={`「${form.name}」を削除します。このフォームの記録(${form.record_count}件)も消えます。`} onConfirm={onDelete} />
