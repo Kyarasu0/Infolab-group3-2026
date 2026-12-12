@@ -23,6 +23,17 @@
   - **保存先のフォルダ**: フォームごとに、`ml/data/<フォルダ>/` が違う(英数字と - _、40文字まで)。空欄なら `form-<番号>`。記録があるフォームでは、変えられない。
 - 使われている特徴量は、削除できない(どのフォームか、理由に出る)。フォームを消すと、そのフォームの記録も、データベースから消える(`ml/data/` のファイルは、消さない)。
 
+### フォームを共有する(git)
+フォーム・特徴量・利用者は、各自のパソコンのデータベースに入っていて、**git(pull)では共有されません**。そこで、フォームの定義をファイル(JSON)にして、`data-hub-2/forms/` に置き、git で共有します。
+
+- **書き出す**: フォームの編集画面の「**共有用に書き出す**」→ `data-hub-2/forms/<保存先>.json` ができる。git に追加して push する。
+- **取り込む**: pull したあと、フォーム作成モードの「フォーム」の一覧の下の「**共有されているフォーム**」から、「取り込む」を押す。特徴量(無いもの)とフォームが作られる。
+- **特徴量は、名前で突き合わせる**。同じ名前で、種類・選択肢・範囲・単位が同じなら、使い回す。**違うと、取り込まずに理由を出す**(名前が違うと、あとで、データをまとめるときに、列が合わなくなるため)。
+- 同じものを、何回取り込んでも、増えない(「取り込み済み」と出る)。
+- 利用者は、共有しない(各自が登録する)。
+
+いまある共有フォーム: `forms/sushida-version1.json`(寿司打 Version1)。
+
 ### 利用者
 `data-hub` の利用者の登録と同じ考え方です。
 - **利用者ID**(英小文字・数字・- _、32文字まで。大文字は小文字にそろえる)と、表示名で登録する。**利用者IDが、計測データのフォルダ名**(`collect-2` の `--name`。`ml/data/<フォーム>/<利用者ID>/<日付>/`)になる。
@@ -48,7 +59,7 @@
 ### 保存されるもの(`ml/data/<フォーム>/`)
 | 場所 | 中身 |
 |---|---|
-| `ml/data/<フォーム>/<利用者ID>/<日付>/` | `collect-2` の計測データ(`windows.csv`・`events.csv`・`raw/` など) |
+| `ml/data/<フォーム>/<利用者ID>/<日付>/` | `collect-2` の計測データ(`windows.csv`・`events.csv`・`raw/` など)。窓は、計測の開始から数え、作業ごとに別になる |
 | `ml/data/<フォーム>/sessions.json` | 記録済みの作業(開始・終了時刻、`user_id`、答え = `{"疲労(開始前)": 2, "疲労(終了後)": 4, ...}`)。記録のたびに、そのフォームの分を書き直す |
 | `data-hub-2/data/data-hub-2.db` | 正のデータ(フォーム・特徴量・作業・答え) |
 
@@ -64,7 +75,7 @@ data-hub-2/
 ├── data/         SQLite(data-hub-2.db。git 管理外)
 └── tests/        pytest(バックエンド)
 ```
-- `2-Backend/functions/`: `user_service`(利用者)・`feature_service`(特徴量)・`form_service`(フォーム。2つのアンケート・保存先)・`session_service`(作業の流れ)・`answer_validation`(答えの検査)・`export_service`(`sessions.json` の書き出し)・`collector`(collect-2 の起動・停止)・`calibration_status`(準備の段階の読み取り)・`database`(SQLite)
+- `2-Backend/functions/`: `user_service`(利用者)・`shared_form_service`(フォームの共有)・`feature_service`(特徴量)・`form_service`(フォーム。2つのアンケート・保存先)・`session_service`(作業の流れ)・`answer_validation`(答えの検査)・`export_service`(`sessions.json` の書き出し)・`collector`(collect-2 の起動・停止)・`calibration_status`(準備の段階の読み取り)・`database`(SQLite)
 - データの形は `3-Shared/README.md`。
 
 ## 起動
@@ -80,6 +91,7 @@ COLLECT_AUTOSTART=1 data-hub-2/start.sh    # センサのあるラズパイ: 計
 | `COLLECT_DIR` | `collect-2` のフォルダ(既定: `data-collection-app/collect-2`) |
 | `COLLECT1_DIR` | `data-hub` が使う `collect` のフォルダ(動いていたら、スタートを断る。既定: `data-collection-app/collect`) |
 | `DATA_HUB2_ML_DATA` | フォームごとの保存先の置き場(既定: `data-collection-app/ml/data`) |
+| `DATA_HUB2_SHARED_FORMS` | 共有するフォームの置き場(既定: `data-hub-2/forms`) |
 | `COLLECT_COMMAND` | 計測の起動の命令(既定: `python3 collect.py`) |
 | `DATA_HUB2_BACKEND_PORT` / `DATA_HUB2_FRONTEND_PORT` | ポート(既定 8010 / 5180。`data-hub` は 8000、`ml` は 8001・8002) |
 | `DATA_HUB2_DB` | データベースの場所 |

@@ -37,5 +37,6 @@
   - 利用者 = `{user_id, display_name, note, active}`(登録は `display_name`・`note`・`active` を省略できる。直すときは、送った項目だけ書き換える)
   - スタート = `{form_id, user_id, before_values}`(`user_id` は、登録済みで参加中の利用者。`before_values` = `{"<特徴量のid>": 値}`。開始前アンケートがあるフォームでは、全項目の答えが要る)
   - 終了後アンケートの答え = `{values: {"<特徴量のid>": 値}}`
+- フォームの共有ファイル(`data-hub-2/forms/<保存先>.json`) = `{format: "data-hub-2-form", version: 1, form: {name, data_folder, before: [特徴量の名前], after: [特徴量の名前]}, features: [{name, description, kind, options, min_value, max_value, unit}]}`。共有の一覧 = `{file, name, data_folder, before_count, after_count, status(new / imported / conflict / invalid), reason}`
 - 記録は、データベース(`data/data-hub-2.db`)のほかに、`ml/data/<data_folder>/sessions.json` にも書き出す。計測のデータ(collect-2)も、同じ `ml/data/<data_folder>/<user_id>/<日付>/` に残る
 - 計測の準備の段階の読み取りは、`data-hub/calibration.py` と同じ(collect-2 のログから読む)

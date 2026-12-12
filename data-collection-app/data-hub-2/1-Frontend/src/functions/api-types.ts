@@ -31,6 +31,22 @@ export interface FeatureInput {
   unit: string;
 }
 
+// 共有されているフォーム(data-hub-2/forms/*.json)。status: new(取り込める) / imported(取り込み済み) / conflict(取り込めない) / invalid(ファイルの形がおかしい)
+export type FormTemplateStatus = "new" | "imported" | "conflict" | "invalid";
+
+export interface FormTemplate {
+  file: string;                   // ファイル名(取り込むときに指定する)
+  name: string;
+  data_folder: string;
+  before_count: number;
+  after_count: number;
+  status: FormTemplateStatus;
+  reason: string | null;          // conflict・invalid の理由
+}
+
+// フォームの書き出しの結果(path は data-hub-2/forms/xxx.json)
+export interface ExportResult { file: string; path: string; definition: unknown }
+
 // 利用者(削除は無い。参加を終えた人は、active を false にする)
 export interface User {
   user_id: string;                // 英小文字・数字・- _ の32文字まで。計測データのフォルダ名になる

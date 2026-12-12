@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]                 # data-hub-2/
+# 共有するフォームの定義(JSON)の置き場。git で管理して、pull すれば、他の人も取り込める
+SHARED_FORMS_DIR = Path(os.environ.get("DATA_HUB2_SHARED_FORMS", PROJECT_ROOT / "forms"))
 DB_PATH = Path(os.environ.get("DATA_HUB2_DB", PROJECT_ROOT / "data" / "data-hub-2.db"))
 ALLOWED_ORIGINS = os.environ.get("DATA_HUB2_ORIGINS", "http://localhost:5180,http://127.0.0.1:5180").split(",")
 

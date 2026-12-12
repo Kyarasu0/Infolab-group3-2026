@@ -1,0 +1,65 @@
+.row {
+    /* 配置 */
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: 10px;
+    list-style: none;
+
+    /* 色 */
+    background: var(--color-card);
+
+    /* 見た目 */
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+}
+
+.main {
+    /* 配置 */
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.body {
+    /* 配置 */
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.title {
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+    font-weight: bold;
+}
+
+.subtitle {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.action {
+    /* 配置 */
+    flex-shrink: 0;
+
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.reason {
+    /* 配置 */
+    margin: var(--space-2) 0 0;
+
+    /* 色 */
+    color: var(--color-warn);
+
+    /* 文字設定 */
+    font-size: var(--font-size-xs);
+}

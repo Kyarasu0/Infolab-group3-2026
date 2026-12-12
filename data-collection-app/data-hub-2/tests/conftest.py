@@ -18,6 +18,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(backend_settings, "COLLECT_DIR", tmp_path / "collect-2")
     monkeypatch.setattr(backend_settings, "COLLECT1_DIR", tmp_path / "collect")
     monkeypatch.setattr(backend_settings, "ML_DATA_DIR", tmp_path / "ml-data")
+    monkeypatch.setattr(backend_settings, "SHARED_FORMS_DIR", tmp_path / "shared-forms")          # 共有するフォームの置き場(実物の forms/ を汚さない)
     monkeypatch.setattr(backend_settings, "SENSING_DIR", tmp_path / "sensing")     # 実物の stop.sh を、呼ばないように
     monkeypatch.delenv("COLLECT_AUTOSTART", raising=False)
     import server

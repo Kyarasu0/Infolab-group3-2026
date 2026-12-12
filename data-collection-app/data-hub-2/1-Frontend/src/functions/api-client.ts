@@ -7,7 +7,7 @@
 
 import apiList from "@shared/api-list.json";
 import type {
-  AnswerRecord, AnswerValues, Calibration, Feature, FeatureInput, Form, FormInput, Session, User, UserCreateInput, UserUpdateInput,
+  AnswerRecord, AnswerValues, Calibration, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
 } from "@/functions/api-types";
 
 // APIの名前から、一覧の項目(メソッドとパス)を探す(なければ例外)
@@ -64,6 +64,11 @@ export const fetchForms = () => callApi<Form[]>("get_forms");
 export const createForm = (input: FormInput) => callApi<Form>("post_form", {}, input);
 export const updateForm = (formId: number, input: FormInput) => callApi<Form>("put_form", { form_id: formId }, input);
 export const deleteForm = (formId: number) => callApi<{ deleted: number }>("delete_form", { form_id: formId });
+
+// フォームの共有(git): 書き出し・共有ファイルの一覧・取り込み
+export const exportForm = (formId: number) => callApi<ExportResult>("post_form_export", { form_id: formId });
+export const fetchFormTemplates = () => callApi<FormTemplate[]>("get_form_templates");
+export const importFormTemplate = (fileName: string) => callApi<Form>("post_form_template_import", { file_name: fileName });
 
 // 作業(計測 → 作業終わり → 各項目の入力)
 export const fetchActiveSession = () => callApi<Session | null>("get_active_session");

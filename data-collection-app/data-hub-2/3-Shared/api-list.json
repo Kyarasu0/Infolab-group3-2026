@@ -17,6 +17,10 @@
     {"name": "put_form", "method": "PUT", "path": "/api/forms/{form_id}", "handler_file": "put-form.py", "description": "フォームを編集する(名前・保存先のフォルダ・開始前アンケートと終了後アンケートの特徴量の順)"},
     {"name": "delete_form", "method": "DELETE", "path": "/api/forms/{form_id}", "handler_file": "delete-form.py", "description": "フォームを削除する(そのフォームの答えも消える)"},
 
+    {"name": "post_form_export", "method": "POST", "path": "/api/forms/{form_id}/export", "handler_file": "post-form-export.py", "description": "フォームの定義を、forms/<保存先>.json に書き出す(git で共有するため)"},
+    {"name": "get_form_templates", "method": "GET", "path": "/api/form-templates", "handler_file": "get-form-templates.py", "description": "共有されているフォーム(forms/*.json)の一覧と、取り込めるか(new・imported・conflict・invalid)を返す"},
+    {"name": "post_form_template_import", "method": "POST", "path": "/api/form-templates/{file_name}/import", "handler_file": "post-form-template-import.py", "description": "共有されているフォームを取り込む(特徴量とフォームを作る。同じものがあれば、何もしない。定義が違えば409)"},
+
     {"name": "get_active_session", "method": "GET", "path": "/api/sessions/active", "handler_file": "get-active-session.py", "description": "いま計測中・入力待ちの作業を返す(なければ null)。画面を開き直したときに、続きから始めるため"},
     {"name": "post_session", "method": "POST", "path": "/api/sessions", "handler_file": "post-session.py", "status_code": 201, "description": "利用者とフォームを選んでスタートする(開始前アンケートの答えと一緒に。collect-2 の計測を始める。作業は、同時に1つだけ)"},
     {"name": "get_calibration", "method": "GET", "path": "/api/sessions/{session_id}/calibration", "handler_file": "get-calibration.py", "description": "計測の準備(ノイズ設定: 静止・30秒のタイピング)の段階を返す。画面が1秒ごとに読む"},

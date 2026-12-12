@@ -1,0 +1,29 @@
+.section {
+    /* 配置 */
+    margin-top: var(--space-5);
+}
+
+.title {
+    /* 配置 */
+    margin-bottom: var(--space-1);
+
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+}
+
+.list {
+    /* 配置 */
+    margin: 0;
+    padding: 0;
+}
+
+.note {
+    /* 配置 */
+    margin: var(--space-1) 0 var(--space-3);
+
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
