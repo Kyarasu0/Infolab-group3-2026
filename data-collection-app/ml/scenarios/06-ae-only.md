@@ -1,11 +1,11 @@
 # 06-ae-only
-AE だけで、通常か異常かを判定する(疲労・ストレスの種類は当てない)。寿司打の記録(疲労・ストレスが両方1が通常、それ以外が異常)で、通常の窓だけを学習する
+AE だけで、通常か異常かを判定する(疲労・ストレスの種類は当てない)。寿司打の記録(疲労もストレスも1・2が通常、どちらかが4・5が異常、3は使わない)で、通常の窓だけを学習する
 
 - 乖離ゲート: あり
 
 ## データ
 - データセット: sushida-version1/ml_sushida.db
-- 高いとみなす点: 2
+- 高いとみなす点: 4
 - 特徴量: speed, speed_cv, strength_median_g, strength_cv, strength_top10_g, interrupt_rate_per_min, activity_ratio, centroid_median_hz
 
 ## 評価

@@ -1,7 +1,8 @@
 """寿司打の記録を、疲労・ストレスの点数で「通常」と「異常」に仕分けて、フォルダに分ける
 
-  通常: 疲労もストレスも、normal_max 以下(既定: 1)
-  異常: どちらかが、normal_max より大きい
+  通常: 疲労もストレスも、normal_max 以下(関数の既定: 1)
+  異常: abnormal_min を指定しないときは、どちらかが normal_max より大きい。指定したときは、どちらかが abnormal_min 以上
+  除外: abnormal_min を指定したとき、通常でも異常でもない記録(例: normal_max=2・abnormal_min=4 なら、最大が3の記録)は、コピーしない(中間の点数は使わない)
   <データのフォルダ>/normal/ と /abnormal/ に、元と同じ形(<利用者>/<日付>/windows.csv・events.csv・raw/)で、その記録の分だけをコピーする
   (元のファイルは、移動も変更もしない。計測は、元の場所に書き続けるため)。各フォルダの records.csv に、記録の一覧(点数・メモ・窓)を書く。
   何度実行してもよい(normal/ と abnormal/ は、そのたびに作り直す)。
@@ -42,7 +43,7 @@ def _read_events(folder: Path) -> tuple:
         return list(reader), list(reader.fieldnames or [])
 
 
-def sort_records(hub_db, dataset_dir, normal_max: int = 1, min_events: int = 10) -> dict:
+def sort_records(hub_db, dataset_dir, normal_max: int = 1, min_events: int = 10, abnormal_min: int = None) -> dict:
     """仕分けて、コピーする。戻り値: 件数などの報告"""
     hub_db, dataset_dir = Path(hub_db), Path(dataset_dir)
     report = {}
@@ -51,9 +52,13 @@ def sort_records(hub_db, dataset_dir, normal_max: int = 1, min_events: int = 10)
     for label in LABELS:                                              # 作り直す(元の利用者のフォルダには、触れない)
         shutil.rmtree(dataset_dir / label, ignore_errors=True)
 
-    events_of, outputs, listing = {}, {}, {label: [] for label in LABELS}
+    events_of, outputs, listing, excluded = {}, {}, {label: [] for label in LABELS}, []
     for session, window in sorted(matched, key=lambda pair: pair[0]["started"]):
-        label = "normal" if max(session["fatigue"], session["stress"]) <= normal_max else "abnormal"
+        worst = max(session["fatigue"], session["stress"])
+        if abnormal_min is not None and normal_max < worst < abnormal_min:           # 中間の点数は、使わない
+            excluded.append(session["id"])
+            continue
+        label = "normal" if worst <= normal_max else "abnormal"
         source = window["_folder"]
         destination = dataset_dir / label / session["user"] / source.name
         destination.mkdir(parents=True, exist_ok=True)
@@ -94,6 +99,6 @@ def sort_records(hub_db, dataset_dir, normal_max: int = 1, min_events: int = 10)
                 writer = csv.DictWriter(file, fieldnames=list(rows[0]))
                 writer.writeheader()
                 writer.writerows(rows)
-    report.update({"normal": len(listing["normal"]), "abnormal": len(listing["abnormal"]), "normal_max": normal_max,
+    report.update({"normal": len(listing["normal"]), "abnormal": len(listing["abnormal"]), "normal_max": normal_max, "abnormal_min": abnormal_min, "excluded_ids": excluded,
                    "normal_ids": [r["session_id"] for r in listing["normal"]], "abnormal_ids": [r["session_id"] for r in listing["abnormal"]]})
     return report
