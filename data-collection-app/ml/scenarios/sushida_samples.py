@@ -76,16 +76,16 @@ def _read_windows(dataset_dir: Path, user: str) -> list:
         with open(path, encoding="utf-8", newline="") as file:
             for row in csv.DictReader(file):
                 if row.get("window_start") and row.get("window_end"):
-                    windows.append({**row, "_start": _time(row["window_start"]), "_end": _time(row["window_end"])})
+                    windows.append({**row, "_start": _time(row["window_start"]), "_end": _time(row["window_end"]), "_folder": path.parent})
     return windows
 
 
-def load_samples(hub_db, dataset_dir, feature_keys: list, high_score: float = 4, min_events: int = 10,
-                 max_missing: int = 3, sitting_gap_min: int = 30) -> SampleSet:
-    """寿司打の記録から、サンプルの並び(開始の順)を作る"""
-    # 1. 記録ごとに、重なる窓を探す(1つの窓は、1つの記録にしか使わない)
-    report = {"sessions": 0, "no_score": 0, "no_window": 0, "idle": 0, "too_many_missing": 0, "used": 0, "imputed_values": 0}
-    windows_of, used_windows, candidates = {}, set(), []
+def match_records(hub_db, dataset_dir, min_events: int = 10, report: dict = None) -> list:
+    """記録ごとに、重なる窓を1つ探す(1つの窓は、1つの記録にしか使わない)。戻り値: [(記録, 窓)]。窓の "_folder" は、その windows.csv のあるフォルダ"""
+    report = report if report is not None else {}
+    for key in ("sessions", "no_score", "no_window", "idle"):
+        report.setdefault(key, 0)
+    windows_of, used_windows, matched = {}, set(), []
     for session in _read_sessions(Path(hub_db)):
         report["sessions"] += 1
         if session["fatigue"] is None or session["stress"] is None or session["ended"] is None:
@@ -102,7 +102,16 @@ def load_samples(hub_db, dataset_dir, feature_keys: list, high_score: float = 4,
             report["idle"] += 1
             continue
         used_windows.add((session["user"], index))
-        candidates.append((session, window))
+        matched.append((session, window))
+    return matched
+
+
+def load_samples(hub_db, dataset_dir, feature_keys: list, high_score: float = 4, min_events: int = 10,
+                 max_missing: int = 3, sitting_gap_min: int = 30) -> SampleSet:
+    """寿司打の記録から、サンプルの並び(開始の順)を作る"""
+    # 1. 記録ごとに、重なる窓を探す
+    report = {"too_many_missing": 0, "used": 0, "imputed_values": 0}
+    candidates = match_records(hub_db, dataset_dir, min_events, report)
 
     # 2. 空欄は、使う記録全部の中央値で埋める(空欄が多すぎる記録は、使わない)
     raw = [[_number(window.get(key)) for key in feature_keys] for _, window in candidates]
