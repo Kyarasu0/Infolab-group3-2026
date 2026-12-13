@@ -34,8 +34,8 @@ def test_分割数を指定すると_学習に使わなかった通常の誤差�
 
 
 def test_通常が少なすぎるときは_従来どおり():
-    x = _normal(6)
-    a, b = Autoencoder(PARAMS), Autoencoder({**PARAMS, "threshold_cv_folds": 4})            # 6 < 4×2
+    x = _normal(5)
+    a, b = Autoencoder(PARAMS), Autoencoder({**PARAMS, "threshold_cv_folds": 4})            # 5個は、最小の6個より少ない
     a.fit(x)
     b.fit(x)
     assert np.isclose(a.anomaly_threshold, b.anomaly_threshold)
@@ -46,3 +46,11 @@ def test_保存して読み直しても_同じ閾値(tmp_path):
     model.fit(_normal())
     model.save(tmp_path / "ae")
     assert np.isclose(Autoencoder.load(tmp_path / "ae").anomaly_threshold, model.anomaly_threshold)
+
+
+def test_通常が8個でも_分割数5で_閾値が学習データの誤差より高くなる():
+    x = _normal(8)                                                                          # 画面の学習(7対3に分けた学習側)の大きさ
+    plain, cv = Autoencoder(PARAMS), Autoencoder({**PARAMS, "threshold_cv_folds": 5})
+    plain.fit(x)
+    cv.fit(x)
+    assert cv.anomaly_threshold > plain.anomaly_threshold
