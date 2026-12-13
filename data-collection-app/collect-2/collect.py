@@ -59,7 +59,6 @@ CFG = {
     "spec_min_hz": 5.0,         # 周波数の重心は 5Hz 以上で計算
     "lowband_hz": [5.0, 60.0],  # 低域の割合の範囲
     "min_intervals_cv": 20,     # 速さの変動係数を出す最小の間隔の数
-    "min_events_top10": 100,    # 強さの上位10%を出す最小の打鍵数
     "weak_ratio": 1.5,          # 閾値の 1.5 倍未満のピークを「弱いイベント」とする
     "calib_sec": 5.0,           # 開始時のキャリブレーション（静止）の時間
     "hp_sec": 0.1,              # 重力などを除くための移動平均の幅
@@ -200,8 +199,8 @@ def window_features(times, feats, window_sec):
         "centroid_median_hz": round(float(np.nanmedian(cens)), 2) if np.isfinite(cens).any() else "",
         "lowband_ratio_median": round(float(np.nanmedian(lows)), 4) if np.isfinite(lows).any() else "",
     }
-    if len(peaks) >= CFG["min_events_top10"]:
-        top = np.sort(peaks)[::-1][: len(peaks) // 10]
+    if len(peaks) >= 1:                             # 打鍵の数に関わらず出す（少ないときは、強い順に ceil(打鍵数/10) 個の平均。最低1個＝最大値）
+        top = np.sort(peaks)[::-1][: math.ceil(len(peaks) / 10)]
         r["strength_top10_g"] = round(float(top.mean()), 5)
     return r, ids
 
