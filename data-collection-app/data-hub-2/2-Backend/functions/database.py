@@ -17,6 +17,15 @@ CREATE TABLE IF NOT EXISTS users (                 -- 利用者(data-hub の利�
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS environments (           -- 計測の環境(センサの貼り方・机・PC などのまとまり)。名前は、重ならない
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    sensor TEXT NOT NULL DEFAULT 'adxl345',        -- 使うセンサ(adxl345 / adxl355)
+    note TEXT NOT NULL DEFAULT '',                 -- 置き場所・机・PC などの説明
+    active INTEGER NOT NULL DEFAULT 1,             -- 使っているか(0 のものは、選べなくなる。削除はしない)
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS features (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,

@@ -63,6 +63,22 @@ export interface UserCreateInput { user_id: string; display_name?: string; note?
 // 直すときに送るもの(送った項目だけ書き換わる)
 export type UserUpdateInput = Partial<Pick<User, "display_name" | "note" | "active">>;
 
+// 計測の環境(センサの貼り方・机・PC などのまとまり。削除は無い。使わなくなったものは、active を false にする)
+export type SensorName = "adxl345" | "adxl355";
+export interface Environment {
+  id: number;
+  name: string;                   // 重ならない
+  sensor: SensorName;
+  note: string;                   // 置き場所・机・PC などの説明
+  active: boolean;                // 使っているか
+  created_at: string;
+  updated_at: string;
+}
+// 登録するときに送るもの(sensor・note・active は省略できる)
+export interface EnvironmentInput { name: string; sensor?: SensorName; note?: string; active?: boolean }
+// 直すときに送るもの(送った項目だけ書き換わる)
+export type EnvironmentUpdateInput = Partial<EnvironmentInput>;
+
 export interface Form {
   id: number;
   name: string;

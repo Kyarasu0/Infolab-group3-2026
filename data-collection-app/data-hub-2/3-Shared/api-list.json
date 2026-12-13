@@ -7,6 +7,10 @@
     {"name": "post_user", "method": "POST", "path": "/api/users", "handler_file": "post-user.py", "status_code": 201, "description": "利用者を登録する(利用者IDは、計測データのフォルダ名になる)"},
     {"name": "put_user", "method": "PUT", "path": "/api/users/{user_id}", "handler_file": "put-user.py", "description": "利用者の表示名・メモ・参加中かを直す(送った項目だけ書き換える。参加を終えた人は、active を false にする)"},
 
+    {"name": "get_environments", "method": "GET", "path": "/api/environments", "handler_file": "get-environments.py", "description": "登録された計測の環境の一覧を返す"},
+    {"name": "post_environment", "method": "POST", "path": "/api/environments", "handler_file": "post-environment.py", "status_code": 201, "description": "計測の環境(名前・センサ・メモ)を登録する。名前は重ならない"},
+    {"name": "put_environment", "method": "PUT", "path": "/api/environments/{environment_id}", "handler_file": "put-environment.py", "description": "環境の名前・センサ・メモ・使っているかを直す(送った項目だけ書き換える。使わなくなった環境は、active を false にする)"},
+
     {"name": "get_features", "method": "GET", "path": "/api/features", "handler_file": "get-features.py", "description": "特徴量の一覧を返す(使われているフォームの数つき)"},
     {"name": "post_feature", "method": "POST", "path": "/api/features", "handler_file": "post-feature.py", "status_code": 201, "description": "特徴量を新しく作る"},
     {"name": "put_feature", "method": "PUT", "path": "/api/features/{feature_id}", "handler_file": "put-feature.py", "description": "特徴量を編集する"},
