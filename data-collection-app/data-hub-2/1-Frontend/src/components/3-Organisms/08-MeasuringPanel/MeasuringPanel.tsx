@@ -29,7 +29,10 @@ export function MeasuringPanel({ session, calibration, busy, onEnd, onCancel, on
         : <Banner>この PC では計測を動かしていません(試し用)。時間だけ数えます。</Banner>}
       <Card>
         <Timer startedAt={session.started_at} />
-        <p className={styles.sub}>利用者: {formatUser(session.user_id, session.user_display_name)} / 保存先: ml/data/{session.data_folder}</p>
+        <p className={styles.sub}>
+          利用者: {formatUser(session.user_id, session.user_display_name)} / 保存先: ml/data/{session.data_folder}
+          {session.sensor && <> / センサ: {session.sensor.toUpperCase()}</>}
+        </p>
         {isCalibrating(calibration) && <p className={styles.sub}>まだ準備の途中です。終わるまで待つことをおすすめします(このまま終わることもできます)。</p>}
         <Button variant="primary" block disabled={busy} onClick={onEnd}>作業終わり</Button>
       </Card>

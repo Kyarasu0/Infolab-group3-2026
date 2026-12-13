@@ -26,6 +26,7 @@ def _row_to_session(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "id": row["id"], "form_id": row["form_id"], "form_name": row["form_name"], "data_folder": folder["data_folder"] if folder else None,
         "user_id": row["collect_name"], "user_display_name": _display_name(conn, row["collect_name"]), "status": row["status"], "started_at": row["started_at"], "ended_at": row["ended_at"],
         "collect_enabled": bool(row["collect_enabled"]), "before_features": features["before"], "after_features": features["after"],
+        "sensor": backend_settings.collect_sensor() if row["collect_enabled"] else None,      # 今の設定(記録のセンサは、計測データの meta.json に残る)
         "before_values": json.loads(row["before_values_json"]),
     }
 

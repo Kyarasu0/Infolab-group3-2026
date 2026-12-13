@@ -84,3 +84,21 @@ def test_すでに計測中と言われたら_準備できたことにしない(
     calibration.mark_preparing("rc_line")
     calibration.apply_line("rc_line", "すでに計測中です（rc_line、2026-12-06T02:40:00+09:00 から）。止めるには python3 collect.py stop")
     assert calibration.status("rc_line")["phase"] == "error"
+
+
+def _start_args(env):
+    return next(l for l in (env / "args.txt").read_text(encoding="utf-8").splitlines() if l.startswith("start "))
+
+
+def test_センサを指定しなければ_adxl345をcollectに渡す(env, monkeypatch):
+    monkeypatch.delenv("COLLECT_SENSOR", raising=False)
+    control.start_collect_by_Kyarasu("rc_s345")
+    assert phases_until_final("rc_s345")[-1] == "ok"
+    assert _start_args(env).endswith("--sensor adxl345")
+
+
+def test_COLLECT_SENSORで指定したセンサをcollectに渡す(env, monkeypatch):
+    monkeypatch.setenv("COLLECT_SENSOR", " ADXL355 ")          # 大文字・空白があっても、そろえる
+    control.start_collect_by_Kyarasu("rc_s355")
+    assert phases_until_final("rc_s355")[-1] == "ok"
+    assert _start_args(env).endswith("--sensor adxl355")

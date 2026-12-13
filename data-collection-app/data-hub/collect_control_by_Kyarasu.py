@@ -78,7 +78,9 @@ def _start(user_id: str) -> None:
         log_path = COLLECT_DIR / "start_by_Kyarasu.log"
         offset = log_path.stat().st_size if log_path.exists() else 0   # 追加理由(林): 今回の起動で書かれた分だけを読むため
         log = open(log_path, "a", encoding="utf-8")
-        proc = subprocess.Popen(_command("start", "--name", user_id, "--mac", os.getenv("COLLECT_MAC", "")), cwd=COLLECT_DIR,
+        proc = subprocess.Popen(_command("start", "--name", user_id, "--mac", os.getenv("COLLECT_MAC", ""),
+                                         "--sensor", os.getenv("COLLECT_SENSOR", "adxl345").strip().lower() or "adxl345"),   # 追加理由(林): ラズパイごとのセンサ(adxl345 / adxl355)で測るため
+                                cwd=COLLECT_DIR,
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
                                 env={**os.environ, "PYTHONUNBUFFERED": "1"})   # 追加理由(林): 合図の行が、すぐログに出るようにするため
         _starting[user_id] = proc                                           # 追加理由(林): 準備の途中で止めるときのため

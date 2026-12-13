@@ -88,6 +88,7 @@ COLLECT_AUTOSTART=1 data-hub-2/start.sh    # センサのあるラズパイ: 計
 |---|---|
 | `COLLECT_AUTOSTART` | `1` で、`collect-2` の計測を動かす(省略: 動かさない。フォームだけ試せる。画面に「試し用」と出る) |
 | `COLLECT_MAC` | MacBook の機種名(計測の記録に残る) |
+| `COLLECT_SENSOR` | 使うセンサ(`adxl345` / `adxl355`。既定 `adxl345`)。`collect.py start --sensor` に渡す。センサはラズパイにつながっているので、ラズパイごとに起動時に決める(例: `COLLECT_SENSOR=adxl355 data-collection-app/start.sh pi`)。計測中の画面と `GET /api/health` に出る。間違った値だと、計測を始めずに理由を出す。ADXL355 は `collect-2/adxl355.py` が要る |
 | `COLLECT_DIR` | `collect-2` のフォルダ(既定: `data-collection-app/collect-2`) |
 | `COLLECT1_DIR` | `data-hub` が使う `collect` のフォルダ(動いていたら、スタートを断る。既定: `data-collection-app/collect`) |
 | `DATA_HUB2_ML_DATA` | フォームごとの保存先の置き場(既定: `data-collection-app/ml/data`) |
