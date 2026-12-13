@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 import type { Feature, FeatureInput } from "@/functions/api-types";
-import { draftFromFeature, draftToInput, emptyFeatureDraft, MAX_OPTIONS, validateDraft, type FeatureDraft } from "@/functions/feature-draft";
+import { draftFromFeature, draftToInput, emptyFeatureDraft, MAX_OPTIONS, SCALE_LABEL_MAX, SCALE_LEVELS, validateDraft, type FeatureDraft } from "@/functions/feature-draft";
 import { FEATURE_KINDS } from "@/functions/feature-kinds";
 import { Button } from "../../1-Atoms/01-Button/Button";
 import { Card } from "../../1-Atoms/02-Card/Card";
@@ -44,7 +44,16 @@ export function FeatureEditor({ feature, busy, onSubmit, onDelete, onBack }: Fea
           </div>
         </FieldBlock>
 
-        {draft.kind === "scale" && <p className={styles.note}>1〜5の5段階から選んで答えます。</p>}
+        {draft.kind === "scale" && (
+          <FieldBlock label="数字ごとの目安(任意)" description="1〜5のボタンの下に、それぞれが、どのくらいかを一覧で出します。5つとも入力するか、全部空にします。">
+            <div className={styles.levels}>
+              {SCALE_LEVELS.map((level, index) => (
+                <TextField key={level} placeholder={`${level} のとき(例: ${["休憩直後で絶好調", "少し疲れた", "普通", "かなり疲れた", "へとへと"][index]})`} aria-label={`${level}の目安`} maxLength={SCALE_LABEL_MAX}
+                  value={draft.scaleLabels[index]} onChange={(event) => change({ scaleLabels: draft.scaleLabels.map((label, at) => (at === index ? event.target.value : label)) })} />
+              ))}
+            </div>
+          </FieldBlock>
+        )}
         {draft.kind === "choice" && (
           <FieldBlock label="選択肢" hint={`2〜${MAX_OPTIONS}個`}>
             <OptionListEditor options={draft.options} max={MAX_OPTIONS} onChange={(options) => change({ options })} />
