@@ -1,0 +1,17 @@
+.row {
+    /* 配置 */
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.note {
+    /* 配置 */
+    margin: var(--space-2) 0 0;
+
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
