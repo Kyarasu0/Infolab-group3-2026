@@ -3,28 +3,33 @@ import { useState } from "react";
 import type { FormDraft, Section } from "@/functions/form-draft";
 import type { Mode } from "../../2-Molecules/06-ModeBar/ModeBar";
 
-export type BuildTab = "forms" | "features" | "users";
+export type BuildTab = "forms" | "features";
+export type RegisterTab = "users" | "environments";      // 登録モードで、利用者の登録か、環境の登録かを選ぶ
 
 // 編集画面を開いているか。特徴量の編集は、フォームの編集から「新しく作る」で来たとき、戻り先(フォームと編集中の値)を持つ
 export type Editing =
   | null
   | { type: "feature"; id: number | null; returnTo: { formId: number | null; draft: FormDraft; section: Section } | null }
   | { type: "form"; id: number | null; draft: FormDraft | null }
-  | { type: "user"; id: string | null };      // 利用者のidは文字
+  | { type: "user"; id: string | null }       // 利用者のidは文字
+  | { type: "environment"; id: number | null };
 
 // 画面の切り替え(モード・タブ・編集画面)。react-router は使わず、状態で持つ
 export function useNavigation() {
   const [mode, setMode] = useState<Mode>("input");
   const [tab, setTab] = useState<BuildTab>("forms");
+  const [registerTab, setRegisterTab] = useState<RegisterTab>("users");
   const [editing, setEditing] = useState<Editing>(null);
 
   return {
-    mode, tab, editing,
+    mode, tab, registerTab, editing,
     changeMode: (next: Mode) => { setMode(next); setEditing(null); },
     changeTab: (next: BuildTab) => { setTab(next); setEditing(null); },
+    changeRegisterTab: (next: RegisterTab) => { setRegisterTab(next); setEditing(null); },
     openFeature: (id: number | null) => setEditing({ type: "feature", id, returnTo: null }),
     openForm: (id: number | null) => setEditing({ type: "form", id, draft: null }),
     openUser: (id: string | null) => setEditing({ type: "user", id }),
+    openEnvironment: (id: number | null) => setEditing({ type: "environment", id }),
     // フォームの編集中に、特徴量を新しく作りに行く(編集中の値と、どちらの節かを持っていく)
     createFeatureForForm: (formId: number | null, draft: FormDraft, section: Section) =>
       setEditing({ type: "feature", id: null, returnTo: { formId, draft, section } }),

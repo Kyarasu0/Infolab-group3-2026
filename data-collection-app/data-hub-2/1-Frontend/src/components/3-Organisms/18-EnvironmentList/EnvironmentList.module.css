@@ -1,0 +1,13 @@
+.list {
+    /* 配置 */
+    margin: 0;
+    padding: 0;
+}
+
+.empty {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}

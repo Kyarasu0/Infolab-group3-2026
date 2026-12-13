@@ -7,7 +7,7 @@
 
 import apiList from "@shared/api-list.json";
 import type {
-  AnswerRecord, AnswerValues, Calibration, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
+  AnswerRecord, AnswerValues, Calibration, Environment, EnvironmentInput, EnvironmentUpdateInput, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
 } from "@/functions/api-types";
 
 // APIの名前から、一覧の項目(メソッドとパス)を探す(なければ例外)
@@ -58,6 +58,9 @@ export const deleteFeature = (featureId: number) => callApi<{ deleted: number }>
 export const fetchUsers = () => callApi<User[]>("get_users");
 export const createUser = (input: UserCreateInput) => callApi<User>("post_user", {}, input);
 export const updateUser = (userId: string, changes: UserUpdateInput) => callApi<User>("put_user", { user_id: userId }, changes);
+export const fetchEnvironments = () => callApi<Environment[]>("get_environments");
+export const createEnvironment = (input: EnvironmentInput) => callApi<Environment>("post_environment", {}, input);
+export const updateEnvironment = (id: number, changes: EnvironmentUpdateInput) => callApi<Environment>("put_environment", { environment_id: id }, changes);
 
 // フォーム
 export const fetchForms = () => callApi<Form[]>("get_forms");

@@ -1,7 +1,7 @@
 .bar {
     /* 配置 */
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 4px;
     padding: 4px;
     margin-bottom: var(--space-3);

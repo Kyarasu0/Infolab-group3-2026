@@ -27,6 +27,20 @@ class UserEdit(BaseModel):                                              # 送っ
     active: Optional[bool] = None
 
 
+class EnvironmentIn(BaseModel):
+    name: str
+    sensor: str = "adxl345"
+    note: str = ""
+    active: bool = True
+
+
+class EnvironmentEdit(BaseModel):                                       # 送った項目だけ、書き換える
+    name: Optional[str] = None
+    sensor: Optional[str] = None
+    note: Optional[str] = None
+    active: Optional[bool] = None
+
+
 class FormIn(BaseModel):
     name: str
     data_folder: Optional[str] = None                                   # 省略すると form-<id>
