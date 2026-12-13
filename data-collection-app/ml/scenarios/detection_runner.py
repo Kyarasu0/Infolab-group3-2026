@@ -101,6 +101,43 @@ def evaluate(sample_set, scenario: dict, on_epoch=None) -> dict:
             "units": results, "folds": folds, "metrics": _metrics(results)}
 
 
+LEAVE_ONE_OUT = "leave-one-out"      # 「## 評価」の「計画」に書くと、通常を1件ずつ外す評価になる(AE だけ。仕分けたフォルダのサンプルで使う)
+
+
+def evaluate_leave_one_out(sample_set, scenario: dict, on_epoch=None) -> dict:
+    """通常を1件ずつ外す評価(AE)
+
+    通常の1件を評価用に取り分け、残りの通常だけで学習する。取り分けた通常(通常の判定)と、異常の全部(異常の判定)の誤差を測る。
+    通常の件数ぶん繰り返す。異常は、学習に入らないので、繰り返すたびに測り、閾値の何倍か(ratio)の平均を、その異常の値にする。
+    異常と判定するのは、通常は、その回の ratio が1以上のとき。異常は、平均の ratio が1以上のとき。
+    """
+    units = build_units(sample_set.samples, scenario["model"], 1)
+    normal, abnormal = [u for u in units if not u.abnormal], [u for u in units if u.abnormal]
+    folds, normal_results, abnormal_ratios = [], [], {id(u): [] for u in abnormal}
+    for index, held_out in enumerate(normal):
+        train = normal[:index] + normal[index + 1:]
+        if len(train) < MIN_TRAIN_UNITS:
+            folds.append({"held_out": held_out.session_ids, "status": "skipped", "reason": f"学習に使える通常が{len(train)}個しかありません(最低{MIN_TRAIN_UNITS}個)"})
+            continue
+        errors, threshold, loss_history = _fit_and_score(scenario, train, [held_out] + abnormal, on_epoch)
+        folds.append({"held_out": held_out.session_ids, "status": "evaluated", "train_units": len(train), "threshold": float(threshold),
+                      "final_loss": float(loss_history[-1]) if loss_history else None})
+        ratios = [float(e / threshold) if threshold > 0 else float("inf") for e in errors]
+        normal_results.append({"session_ids": held_out.session_ids, "sitting": held_out.sitting, "abnormal": False, "error": float(errors[0]),
+                               "ratio": ratios[0], "flagged": ratios[0] >= 1})
+        for unit, ratio in zip(abnormal, ratios[1:]):
+            abnormal_ratios[id(unit)].append(ratio)
+    abnormal_results = []
+    for unit in abnormal:
+        values = abnormal_ratios[id(unit)]
+        if values:
+            mean = float(np.mean(values))
+            abnormal_results.append({"session_ids": unit.session_ids, "sitting": unit.sitting, "abnormal": True, "error": None, "ratio": mean,
+                                     "ratio_min": float(min(values)), "ratio_max": float(max(values)), "flagged": mean >= 1})
+    results = normal_results + abnormal_results
+    return {"scenario": scenario["name"], "model": scenario["model"], "sequence_length": 1, "units": results, "folds": folds, "metrics": _metrics(results)}
+
+
 def _metrics(results: list) -> dict:
     abnormal = [r for r in results if r["abnormal"]]
     normal = [r for r in results if not r["abnormal"]]

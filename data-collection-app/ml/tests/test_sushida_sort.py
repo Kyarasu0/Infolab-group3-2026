@@ -62,3 +62,37 @@ def test_仕分けは何度やっても同じ_しきい値を変えると仕分�
     assert len(list(csv.DictReader(open(windows / "normal" / "records.csv", encoding="utf-8")))) == 4
     assert not (windows / "abnormal").exists()                                          # 異常が無ければ、フォルダは作り直されて、残らない
     assert load_samples(hub, windows, KEYS).report["used"] == 4                          # 利用者のフォルダだけを読む(normal/ abnormal/ を、利用者と間違えない)
+
+
+def test_仕分けたフォルダから_サンプルを作り_通常を1件ずつ外して評価できる(tmp_path):
+    from scenarios.detection_runner import evaluate_leave_one_out, load_detection_scenario
+    from scenarios.sushida_samples import load_folder_samples
+    hub, windows = _make_data(tmp_path, [14], shifted={11, 12, 13})                      # 11〜13番が、大きくずれた異常
+    _add_events(windows)
+    sort_records(hub, windows, normal_max=1)
+
+    sample_set = load_folder_samples(windows, KEYS)
+    assert (sample_set.report["normal"], sample_set.report["abnormal"]) == (11, 3)
+    assert [s.abnormal for s in sample_set.samples][10:13] == [True, True, True]
+    assert sample_set.samples[0].fatigue == 1 and sample_set.samples[10].fatigue == 5
+
+    scenario = load_detection_scenario("ae-only")
+    assert scenario["evaluation_plan"] == "leave-one-out"
+    scenario["parameters"] = {**scenario["parameters"], "epochs": 60, "anomaly_percentile": 90}
+    result = evaluate_leave_one_out(sample_set, scenario)
+    assert len(result["folds"]) == 11 and all(f["status"] == "evaluated" and f["train_units"] == 10 for f in result["folds"])
+    assert result["metrics"]["n_normal"] == 11 and result["metrics"]["n_abnormal"] == 3
+    assert result["metrics"]["roc_auc"] > 0.9 and result["metrics"]["detection_rate"] == 1.0
+    abnormal = [u for u in result["units"] if u["abnormal"]]
+    assert all(u["ratio_min"] <= u["ratio"] <= u["ratio_max"] for u in abnormal)         # 異常は、繰り返しの平均の値
+
+
+def test_仕分けのフォルダが無ければ_理由を残し_通常が少なければ評価しない(tmp_path):
+    from scenarios.detection_runner import evaluate_leave_one_out, load_detection_scenario
+    from scenarios.sushida_samples import load_folder_samples
+    hub, windows = _make_data(tmp_path, [6], shifted={4})
+    _add_events(windows)
+    assert load_folder_samples(windows, KEYS).report["missing_folder"] == ["normal", "abnormal"]       # まだ仕分けていない
+    sort_records(hub, windows, normal_max=1)
+    result = evaluate_leave_one_out(load_folder_samples(windows, KEYS), load_detection_scenario("ae-only"))
+    assert all(f["status"] == "skipped" and "最低" in f["reason"] for f in result["folds"]) and result["units"] == []

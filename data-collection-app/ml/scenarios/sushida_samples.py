@@ -137,3 +137,56 @@ def load_samples(hub_db, dataset_dir, feature_keys: list, high_score: float = 4,
     report["abnormal"] = sum(s.abnormal for s in samples)
     report["sittings"] = sitting + 1
     return SampleSet(samples, list(feature_keys), report)
+
+
+def load_folder_samples(dataset_dir, feature_keys: list, min_events: int = 10, max_missing: int = 3, sitting_gap_min: int = 30) -> SampleSet:
+    """仕分けたフォルダ(<データ>/normal/ と /abnormal/。tools/sort_sushida.py が作る)から、サンプルを作る
+
+    フォルダの名前が、そのままラベル(normal / abnormal)。点数・時刻は、各フォルダの records.csv から、特徴量は、windows.csv から読む。
+    空欄の補完・まとまりの分け方は、load_samples と同じ。
+    """
+    dataset_dir = Path(dataset_dir)
+    report = {"missing_folder": [], "no_window": 0, "idle": 0, "too_many_missing": 0, "used": 0, "imputed_values": 0}
+    candidates = []                                                     # (ラベル, 記録の行, 窓の行)
+    for label in ("normal", "abnormal"):
+        listing = dataset_dir / label / "records.csv"
+        if not listing.exists():
+            report["missing_folder"].append(label)
+            continue
+        windows = {}
+        for path in sorted((dataset_dir / label).glob("*/*/windows.csv")):
+            with open(path, encoding="utf-8", newline="") as file:
+                for row in csv.DictReader(file):
+                    old = windows.get(row["window_start"])
+                    if old is None or (_number(row.get("n_events")) or 0) > (_number(old.get("n_events")) or 0):
+                        windows[row["window_start"]] = row
+        with open(listing, encoding="utf-8", newline="") as file:
+            for record in csv.DictReader(file):
+                window = windows.get(record["window_start"])
+                if window is None:
+                    report["no_window"] += 1
+                elif (_number(window.get("n_events")) or 0) < min_events:
+                    report["idle"] += 1
+                else:
+                    candidates.append((label, record, window))
+    candidates.sort(key=lambda item: _time(item[1]["started_at"]))
+
+    raw = [[_number(window.get(key)) for key in feature_keys] for _, _, window in candidates]
+    medians = [statistics.median([row[c] for row in raw if row[c] is not None] or [0.0]) for c in range(len(feature_keys))]
+    samples, previous_end, sitting = [], None, -1
+    for (label, record, window), row in zip(candidates, raw):
+        missing = sum(value is None for value in row)
+        if missing > max_missing:
+            report["too_many_missing"] += 1
+            continue
+        started, ended = _time(record["started_at"]), _time(record["ended_at"])
+        if previous_end is None or started - previous_end > timedelta(minutes=sitting_gap_min):
+            sitting += 1
+        previous_end = ended
+        report["imputed_values"] += missing
+        samples.append(Sample(
+            session_id=int(record["session_id"]), started=started, ended=ended, fatigue=int(record["fatigue"]), stress=int(record["stress"]),
+            abnormal=label == "abnormal", x=[medians[c] if value is None else value for c, value in enumerate(row)],
+            n_events=_number(window.get("n_events")) or 0, sitting=sitting, imputed=missing))
+    report.update({"used": len(samples), "normal": sum(not s.abnormal for s in samples), "abnormal": sum(s.abnormal for s in samples), "sittings": sitting + 1})
+    return SampleSet(samples, list(feature_keys), report)
