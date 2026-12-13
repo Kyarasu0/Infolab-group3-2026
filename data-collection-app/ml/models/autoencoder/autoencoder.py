@@ -150,6 +150,9 @@ def _describe_linear(part: str, number: int, layer: dict, include_values: bool) 
     return description
 
 
+MIN_SAMPLES_FOR_THRESHOLD_CV = 6      # threshold_cv_folds を使うのに必要な、通常データの最小の数(分割数より少ないときも、使わない)
+
+
 class Autoencoder:
     def __init__(self, params: dict = None):
         # 1. 引数が無ければ、既定のJSONを使う
@@ -193,7 +196,7 @@ class Autoencoder:
         # 5. 乖離とみなす閾値を決める
         # 5-1. 通常データの、再構成誤差を求める(threshold_cv_folds が2以上なら、学習に使わなかった通常の誤差。そうでなければ、学習に使った通常の誤差)
         folds = int(self.params.get("threshold_cv_folds", 0))
-        errors = self._out_of_fold_errors(x, folds) if folds >= 2 and len(x) >= 2 * folds else self.reconstruction_error(x)
+        errors = self._out_of_fold_errors(x, folds) if folds >= 2 and len(x) >= max(folds, MIN_SAMPLES_FOR_THRESHOLD_CV) else self.reconstruction_error(x)
         # 5-2. その誤差の上位 (100 - anomaly_percentile)% の境目を、閾値にする
         self.anomaly_threshold = float(
             np.percentile(errors, self.params["anomaly_percentile"])
