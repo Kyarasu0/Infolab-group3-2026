@@ -45,3 +45,38 @@
     /* 色 */
     color: var(--color-main-text);
 }
+
+.guide {
+    /* 配置 */
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.guideItem,
+.guideOn {
+    /* 配置 */
+    display: flex;
+    gap: var(--space-2);
+    padding: 4px 6px;
+
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 見た目 */
+    border-radius: var(--radius-control);
+}
+
+.guideOn {
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-text);
+}
+
+.guide b {
+    /* 配置 */
+    min-width: 1.2em;
+}

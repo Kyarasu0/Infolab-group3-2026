@@ -22,7 +22,7 @@ function numberHint(feature: Feature): string {
 export function AnswerField({ feature, value, onChange }: AnswerFieldProps) {
   return (
     <FieldBlock label={feature.name} description={feature.description || undefined} hint={feature.kind === "number" ? numberHint(feature) : undefined}>
-      {feature.kind === "scale" && <ScaleInput value={typeof value === "number" ? value : null} onChange={onChange} />}
+      {feature.kind === "scale" && <ScaleInput value={typeof value === "number" ? value : null} onChange={onChange} labels={feature.options} />}
       {feature.kind === "choice" && <ChoiceInput options={feature.options} value={typeof value === "string" ? value : null} onChange={onChange} />}
       {feature.kind === "number" && (
         <TextField type="number" inputMode="decimal" step="any" aria-label={feature.name} value={value ?? ""}

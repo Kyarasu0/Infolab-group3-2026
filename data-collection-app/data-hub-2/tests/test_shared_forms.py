@@ -83,6 +83,16 @@ def test_同じ名前で定義が同じ特徴量は使い回し_足りないも�
     assert len(client.get("/api/features").json()) == 3
 
 
+def test_5段階は_数字ごとの目安が違っても_同じ特徴量として使い回す(client, tmp_path, monkeypatch):
+    scale = make_feature(client, "疲労", "scale", options=["1です", "2です", "3です", "4です", "5です"])
+    _export(client, make_form(client, "フォームB", after=[scale["id"]], data_folder="form-b"))
+    _use_empty_database(tmp_path, monkeypatch)
+    mine = make_feature(client, "疲労", "scale", options=["自分の1", "自分の2", "自分の3", "自分の4", "自分の5"])
+    imported = client.post("/api/form-templates/form-b.json/import").json()
+    assert imported["after_features"][0]["id"] == mine["id"]                           # 使い回した(自分の目安のまま)
+    assert client.get("/api/features").json()[0]["options"][0] == "自分の1"
+
+
 def test_同じ名前で定義が違う特徴量があると_取り込めず理由を出す(client, sushida, tmp_path, monkeypatch):
     _export(client, sushida)
     _use_empty_database(tmp_path, monkeypatch)

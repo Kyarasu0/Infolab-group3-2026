@@ -11,6 +11,7 @@ from functions.errors import Conflict, Invalid, NotFound
 
 NAME_MAX, DESCRIPTION_MAX, UNIT_MAX, OPTION_MAX = 40, 200, 10, 40
 OPTIONS_MIN, OPTIONS_MAX = 2, 10
+SCALE_LEVELS, SCALE_LABEL_MAX = 5, 80               # 5段階の、数字ごとの目安(任意): 1〜5の5つとも入れるか、全部空にする
 
 
 def _row_to_feature(row: sqlite3.Row) -> dict:
@@ -46,6 +47,11 @@ def clean_feature(data: dict) -> dict:
         if not OPTIONS_MIN <= len(options) <= OPTIONS_MAX:
             raise Invalid(f"選択肢は、{OPTIONS_MIN}〜{OPTIONS_MAX}個にしてください")
         cleaned["options"] = options
+    elif kind == "scale":                              # 5段階: 数字ごとの目安を、options に5つ(1〜5の順)入れられる。使わないなら、空
+        labels = [label.strip() for label in data["options"]]
+        if labels and (len(labels) != SCALE_LEVELS or any(not label or len(label) > SCALE_LABEL_MAX for label in labels)):
+            raise Invalid(f"数字ごとの目安は、1〜{SCALE_LEVELS}の{SCALE_LEVELS}つとも、1〜{SCALE_LABEL_MAX}文字で入力してください(使わないなら、全部空にしてください)")
+        cleaned["options"] = labels
     elif kind == "number":
         minimum, maximum = data["min_value"], data["max_value"]
         if minimum is not None and maximum is not None and minimum > maximum:

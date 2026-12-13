@@ -82,7 +82,8 @@ def _parse(text: str) -> dict:
 
 
 def _same(local_feature: dict, shared_feature: dict) -> bool:
-    return all(local_feature[key] == shared_feature[key] for key in IDENTITY_KEYS)
+    keys = [key for key in IDENTITY_KEYS if not (key == "options" and local_feature["kind"] == "scale")]      # 5段階の、数字ごとの目安(options)は、説明と同じで、違ってもよい
+    return all(local_feature[key] == shared_feature[key] for key in keys)
 
 
 def _plan(conn: sqlite3.Connection, definition: dict) -> tuple:

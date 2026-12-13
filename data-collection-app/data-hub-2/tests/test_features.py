@@ -16,12 +16,27 @@ def test_特徴量を作り_一覧で読め_編集し_削除できる(client):
 
 
 def test_4つの種類を作れる_種類に関係ない値は入らない(client):
-    assert make_feature(client, "a", "scale", options=["x", "y"], min_value=1, unit="z")["options"] == []
+    assert make_feature(client, "a", "scale", min_value=1, unit="z")["options"] == []
     choice = make_feature(client, "b", "choice", options=["文章", "コード"], unit="z")
     assert choice["options"] == ["文章", "コード"] and choice["unit"] == "" and choice["min_value"] is None
     number = make_feature(client, "c", "number", min_value=0, max_value=24, unit="時間", options=["x", "y"])
     assert number["options"] == [] and number["unit"] == "時間"
     assert make_feature(client, "d", "text")["kind"] == "text"
+
+
+def test_5段階は_数字ごとの目安を5つ入れられる_使わないなら空(client):
+    labels = ["絶好調", "少し疲れた", "普通", "かなり疲れた", "息切れするほど"]
+    scale = make_feature(client, "疲労", "scale", options=[f" {label} " for label in labels])
+    assert scale["options"] == labels                                                      # 前後の空白は消える
+    edited = client.put(f"/api/features/{scale['id']}", json={"name": "疲労", "kind": "scale", "options": []}).json()
+    assert edited["options"] == []                                                         # 全部空にすれば、使わない
+    assert client.put(f"/api/features/{scale['id']}", json={"name": "疲労", "kind": "choice", "options": ["あ", "い"]}).json()["options"] == ["あ", "い"]
+
+
+@pytest.mark.parametrize("options", [["a", "b"], ["a", "b", "c", "d", "e", "f"], ["a", "b", "c", "d", ""], ["a", "b", "c", "d", "x" * 81]])
+def test_5段階の目安は_5つとも80文字以内で入れないと断る(client, options):
+    response = client.post("/api/features", json={"name": "疲労", "kind": "scale", "options": options})
+    assert response.status_code == 422 and "目安" in response.json()["detail"]
 
 
 @pytest.mark.parametrize("body", [
