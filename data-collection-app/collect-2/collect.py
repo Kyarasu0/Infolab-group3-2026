@@ -70,6 +70,9 @@ CFG = {
     "loud_floor_pct": 30,       # 閾値の自動調整：直前1秒の包絡線の何%点を「周りの揺れの大きさ」とするか
     "loud_gate": 1.5,           # 閾値の自動調整：周りの揺れが静止時の何倍を超えたら、閾値をその分上げるか
     "min_ref_events": 30,       # 基準を決めるのに必要な打鍵の数
+    # 環境の基準を使うとき（start --reference）：静止の短い確認が、基準から、この範囲に収まれば、30秒のタイピングを省く
+    "ref_noise_tol": 0.25,      # 静止時ノイズが、基準の ±25% 以内
+    "ref_gravity_deg": 5.0,     # 重力の向き（センサの傾き）が、基準から 5° 以内
     "env_sec": 0.01,            # 包絡線（最大値）の幅
     "bandpass_hz": None,        # 検出に使う周波数を絞る場合 [下限, 上限]（例：[40, 220]）。None = 絞らない（標準）
 }
@@ -457,6 +460,45 @@ def typing_reference(t, xyz, fs, th):
     return ref
 
 
+REFERENCE_KEYS = ("threshold_g", "noise_mg", "floor_ref_g", "gravity", "amp_max_g", "centroid_lo_hz", "centroid_hi_hz")
+
+
+def load_reference(path):
+    """環境の基準(data-hub-2 が、直近の使える準備の中央値から作った JSON)を読む。読めない・足りない項目があるときは None（従来どおり、毎回準備する）"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            ref = json.load(f)
+    except (OSError, ValueError):
+        print(f"  ⚠ 環境の基準を読めません（{path}）。従来どおり、タイピングの準備をします")
+        return None
+    missing = [k for k in REFERENCE_KEYS if ref.get(k) is None]
+    if missing:
+        print(f"  ⚠ 環境の基準に足りない項目があります（{', '.join(missing)}）。従来どおり、タイピングの準備をします")
+        return None
+    return ref
+
+
+def check_against_reference(q, ref):
+    """静止の測定 q が、環境の基準 ref と近いか。(近いか, 違うときの理由) を返す。ノイズは割合、傾きは角度で見る"""
+    problems = []
+    if abs(q["noise_mg"] - ref["noise_mg"]) > CFG["ref_noise_tol"] * ref["noise_mg"]:
+        problems.append(f"静止時ノイズ {q['noise_mg']:.1f} mg（基準 {ref['noise_mg']:.1f} mg）")
+    now, base = np.array(q["gravity"], float), np.array(ref["gravity"], float)
+    cos = float(np.dot(now, base) / (np.linalg.norm(now) * np.linalg.norm(base)))
+    angle = math.degrees(math.acos(max(-1.0, min(1.0, cos))))
+    if angle > CFG["ref_gravity_deg"]:
+        problems.append(f"傾き {angle:.1f}° ずれ（許容 {CFG['ref_gravity_deg']:g}°）")
+    return (not problems, "、".join(problems))
+
+
+def calibration_from_reference(q, ref):
+    """基準を使うときの、計測に渡す calibration。閾値・タイピングの基準は環境の基準、ノイズ・レートは今回の静止の測定のもの"""
+    calib = {k: ref[k] for k in ("threshold_g", "floor_ref_g", "gravity", "gravity_g", "amp_max_g", "centroid_lo_hz", "centroid_hi_hz", "peak_median_g") if k in ref}
+    calib.update(noise_mg=q["noise_mg"], effective_rate_hz=q["effective_rate_hz"], fifo_overflow=q["fifo_overflow"],
+                 from_reference=True, reference_based_on=ref.get("based_on"), ref_events=None)
+    return calib
+
+
 def noise_flags(t, env, onsets, feats, fs, calib):
     """各振動について、ノイズ除去に引っかかったかを返す
     amplitude = 大きさの上限を超えた、frequency = 周波数の重心が範囲外、loud = 周りがうるさく閾値を上げた結果、閾値に届かない
@@ -540,25 +582,34 @@ def cmd_start(a):
         print(f"  {s}…", flush=True); time.sleep(1)
     q = quiet_measure(CFG["calib_sec"], a.sensor)
     print(f"  静止時ノイズ {q['noise_mg']:.1f} mg　閾値 {q['threshold_g'] * 1000:.0f} mg　重力 {q['gravity_g']:.2f} g")
-    print(f"\n続けて、ノイズ除去の基準を決めます。合図のあと{CFG['calib_typing_sec']:g}秒間、普段どおりに文章を打ってください")
-    print("  ※ このターミナルではなく、Mac のメモやテキストエディットなど別のアプリに打ってください")
-    for s in (3, 2, 1):
-        print(f"  {s}…", flush=True); time.sleep(1)
-    print("  ▶ 打ってください", flush=True)
-    tt, xx, ff, oo = record(CFG["calib_typing_sec"], a.sensor)
-    print("  ■ 終了。手を止めてください")
-    try:                                            # 間違ってこのターミナルに打った文字を捨てる（コマンドとして実行されないように）
-        import termios
-        termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
-    except Exception:
-        pass
-    ref = typing_reference(tt, xx, ff, q["threshold_g"])
-    q.update(ref)
-    if ref["amp_max_g"] is None:
-        print(f"  ⚠ 打鍵が {ref['ref_events']} 回しか検出できなかったため、大きさの上限と周波数の範囲による除去は使わずに計測します（閾値の自動調整は使います）")
-    else:
-        print(f"  打鍵 {ref['ref_events']} 回から基準を決定：大きさの上限 {ref['amp_max_g'] * 1000:.0f} mg、"
-              f"周波数の重心 {ref['centroid_lo_hz']:.0f}〜{ref['centroid_hi_hz']:.0f} Hz")
+    reference = load_reference(a.reference) if a.reference else None
+    if reference is not None:
+        same, why = check_against_reference(q, reference)
+        if same:
+            q = calibration_from_reference(q, reference)
+            print(f"  環境の基準を使います（直近{reference.get('based_on', '?')}回の中央値）。30秒のタイピングは省きます")
+        else:
+            print(f"  ⚠ 環境の基準と違います（{why}）。今回は、タイピングの準備をします")
+    if not q.get("from_reference"):
+        print(f"\n続けて、ノイズ除去の基準を決めます。合図のあと{CFG['calib_typing_sec']:g}秒間、普段どおりに文章を打ってください")
+        print("  ※ このターミナルではなく、Mac のメモやテキストエディットなど別のアプリに打ってください")
+        for s in (3, 2, 1):
+            print(f"  {s}…", flush=True); time.sleep(1)
+        print("  ▶ 打ってください", flush=True)
+        tt, xx, ff, oo = record(CFG["calib_typing_sec"], a.sensor)
+        print("  ■ 終了。手を止めてください")
+        try:                                            # 間違ってこのターミナルに打った文字を捨てる（コマンドとして実行されないように）
+            import termios
+            termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+        except Exception:
+            pass
+        ref = typing_reference(tt, xx, ff, q["threshold_g"])
+        q.update(ref)
+        if ref["amp_max_g"] is None:
+            print(f"  ⚠ 打鍵が {ref['ref_events']} 回しか検出できなかったため、大きさの上限と周波数の範囲による除去は使わずに計測します（閾値の自動調整は使います）")
+        else:
+            print(f"  打鍵 {ref['ref_events']} 回から基準を決定：大きさの上限 {ref['amp_max_g'] * 1000:.0f} mg、"
+                  f"周波数の重心 {ref['centroid_lo_hz']:.0f}〜{ref['centroid_hi_hz']:.0f} Hz")
     if q["noise_mg"] > (8 if a.sensor == "adxl355" else 45):
         print("  ⚠ ノイズが大きめです。触れていた・机が揺れていた場合は、stop してやり直してください")
     state = {"name": a.name, "data_dir": data_root, "mac": a.mac, "note": a.note, "sensor": a.sensor, "started": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -846,6 +897,7 @@ def main():
     s.add_argument("--note", default="", help="メモ")
     s.add_argument("--data-dir", default="", help="保存先の置き場（既定：collect-2/data。この下に <名前>/<日付>/ ができる）")
     s.add_argument("--sensor", choices=list(SENSORS), default="adxl345", help="使うセンサ（adxl345 / adxl355）")
+    s.add_argument("--reference", default="", help="環境の基準の JSON（data-hub-2 が渡す）。静止の短い確認が基準に近ければ、30秒のタイピングを省く")
     s.add_argument("--bandpass", type=float, nargs=2, metavar=("LO", "HI"), help="検出に使う周波数を絞る（例：--bandpass 40 220）。省略時は絞らない")
     sub.add_parser("status", help="動作状況")
     sub.add_parser("stop", help="計測を止める")

@@ -1,5 +1,6 @@
 // スタート画面: フォームを1つ選び、開始前アンケートに答え、利用者と環境を選んで(初めての方は登録して)、スタートする
 import type { Environment, Form, User } from "@/functions/api-types";
+import { calibrationText } from "@/functions/environment";
 import { answerProblems, type AnswerDraft } from "@/functions/answer-draft";
 import { Banner } from "../../1-Atoms/06-Banner/Banner";
 import { Button } from "../../1-Atoms/01-Button/Button";
@@ -69,10 +70,10 @@ export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeC
         <FieldBlock label="利用者" hint="計測データは、この利用者のIDのフォルダに残ります">
           <UserPicker users={users} selectedId={selectedUserId} onSelect={onSelectUser} />
         </FieldBlock>
-        <FieldBlock label="環境" hint="環境を選ぶと、計測の準備(静止・タイピング)の結果が、その環境にたまります。環境は、登録モードで登録します。">
+        <FieldBlock label="環境" hint="環境を選ぶと、計測の準備(静止・タイピング)の結果が、その環境にたまります。基準ができた環境では、30秒のタイピングを省き、静止5秒の確認だけで始めます(ノイズ・傾きが基準と違うときは、今までどおり30秒打ちます)。環境は、登録モードで登録します。">
           <SelectField value={selectedEnvironmentId === null ? "" : String(selectedEnvironmentId)} onChange={(value) => onSelectEnvironment(value === "" ? null : Number(value))}
             options={[{ value: "", label: "選ばない" }, ...environments.filter((environment) => environment.active).map((environment) => ({
-              value: String(environment.id), label: `${environment.name}(準備 ${Math.min(environment.calibration.usable_count, environment.calibration.required)}/${environment.calibration.required}回)`,
+              value: String(environment.id), label: `${environment.name}(${calibrationText(environment)})`,
             }))]} />
         </FieldBlock>
         <UserRegistration noUsers={users.length === 0} onRegister={onRegisterUser} />

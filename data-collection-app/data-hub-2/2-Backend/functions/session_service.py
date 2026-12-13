@@ -134,14 +134,14 @@ def calibration(conn: sqlite3.Connection, session_id: int) -> dict:
 
 
 def recalibrate(conn: sqlite3.Connection, session_id: int) -> dict:
-    """計測の準備をやり直す(計測を止めて、始め直す。静止5秒+タイピング30秒を、もう一度)"""
+    """計測の準備をやり直す(計測を止めて、始め直す。環境の基準は使わず、静止5秒+タイピング30秒を、もう一度)"""
     session = get_session(conn, session_id)
     _require_status(session, "measuring", doing="準備をやり直し")
     if not session["collect_enabled"]:
         raise Conflict("この PC では計測を動かしていません(試し用)")
     data_dir = backend_settings.ML_DATA_DIR / session["data_folder"]
     collector.stop(session_id, session["user_id"])
-    collector.start(session_id, session["user_id"], data_dir, session["environment_id"])          # 止まるのを待ってから始める(collector の中で待つ)
+    collector.start(session_id, session["user_id"], data_dir, session["environment_id"], use_reference=False)          # 止まるのを待ってから始める(collector の中で待つ)
     return calibration_status.status(session_id)
 
 

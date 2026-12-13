@@ -1,7 +1,8 @@
 """作業のスタート・終わりで、collect-2 の計測を始める・止める(data-hub/collect_control_by_Kyarasu.py と同じ動き)
 
   start(session_id, collect_name, data_dir, environment_id): collect-2 の collect.py start --name <名前> --data-dir <保存先>(裏で起動)し、準備のログを見張る。
-                                            環境を選んでいたら、準備の結果を、その環境に残す
+                                            環境を選んでいたら、準備の結果を、その環境に残す。その環境に基準があれば、--reference で渡し、
+                                            静止の短い確認が基準に近いときは、30秒のタイピングを省く(use_reference=False なら、省かない)
   stop(session_id, collect_name)            : collect.py stop(途中の窓を保存)
 
 COLLECT_AUTOSTART=1 のときだけ動く(センサのない PC では、何もしない。フォームの動作だけ試せる)。
@@ -90,7 +91,24 @@ def _save_calibration(session_id: int, environment_id: int, phase: str, started_
         environment_service.add_calibration(conn, environment_id, session_id, calibration)
 
 
-def _start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None) -> None:
+REFERENCE_FILE = "environment_reference.json"
+
+
+def _reference_args(environment_id: Optional[int], use_reference: bool) -> list:
+    """環境の基準ができていれば、collect.py start に渡す引数(--reference <ファイル>)。基準を使わないとき・無いときは、空"""
+    if environment_id is None or not use_reference:
+        return []
+    with database.connect() as conn:
+        reference = environment_service.get_reference(conn, environment_id)
+    if reference is None:
+        return []
+    path = backend_settings.COLLECT_DIR / REFERENCE_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(reference, ensure_ascii=False), encoding="utf-8")
+    return ["--reference", str(path)]
+
+
+def _start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None, use_reference: bool = True) -> None:
     pending = _stopping.get(collect_name)
     if pending and pending.is_alive():                        # 止まるのを待ってから、始める
         pending.join(timeout=70)
@@ -107,7 +125,7 @@ def _start(session_id: int, collect_name: str, data_dir, environment_id: Optiona
         log = open(log_path, "a", encoding="utf-8")
         process = subprocess.Popen(
             _command("start", "--name", collect_name, "--mac", os.getenv("COLLECT_MAC", ""), "--data-dir", str(data_dir),
-                     "--sensor", sensor), cwd=backend_settings.COLLECT_DIR,
+                     "--sensor", sensor, *_reference_args(environment_id, use_reference)), cwd=backend_settings.COLLECT_DIR,
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
             env={**os.environ, "PYTHONUNBUFFERED": "1"})         # 合図の行が、すぐログに出るようにする
         _starting[session_id] = process
@@ -118,12 +136,12 @@ def _start(session_id: int, collect_name: str, data_dir, environment_id: Optiona
         calibration_status.mark_error(session_id, f"計測を始められませんでした: {error}")
 
 
-def start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None) -> bool:
-    """計測を始める(すぐ返る。準備の進み具合は calibration_status で読む)"""
+def start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None, use_reference: bool = True) -> bool:
+    """計測を始める(すぐ返る。準備の進み具合は calibration_status で読む)。環境の基準があれば、30秒のタイピングを省く(use_reference=False なら、必ず準備する)"""
     if not enabled():
         return False
     calibration_status.mark_preparing(session_id)             # 前回の準備の結果が、画面に残らないようにする
-    threading.Thread(target=_start, args=(session_id, collect_name, data_dir, environment_id), daemon=True, name=f"collect-start-{session_id}").start()
+    threading.Thread(target=_start, args=(session_id, collect_name, data_dir, environment_id, use_reference), daemon=True, name=f"collect-start-{session_id}").start()
     return True
 
 

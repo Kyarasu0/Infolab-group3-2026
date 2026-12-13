@@ -97,3 +97,25 @@ def test_計測の起動に失敗しても_作業はそのまま進められ_画
     body = _wait_for_phase(client, session["id"], "error")
     assert "計測を始められませんでした" in body["detail"]
     assert client.post(f"/api/sessions/{session['id']}/end").status_code == 200
+
+
+def test_環境の基準を使ったときは_タイピングを省いて_そのまま準備ができる():
+    key = 2001
+    calibration.mark_preparing(key)
+    assert calibration.apply_line(key, "キャリブレーション：5秒間、MacBook とセンサに触れないでください") is None
+    assert calibration.apply_line(key, "  環境の基準を使います（直近5回の中央値）。30秒のタイピングは省きます") == "ok"
+    status = calibration.status(key)
+    assert status["phase"] == "ok" and status["events"] is None and "環境の基準を使いました" in status["warning"]
+
+
+def test_環境の基準と違うときは_理由を残して_タイピングの準備へ進む():
+    key = 2002
+    calibration.mark_preparing(key)
+    calibration.apply_line(key, "キャリブレーション：5秒間、MacBook とセンサに触れないでください")
+    assert calibration.apply_line(key, "  ⚠ 環境の基準と違います（静止時ノイズ 45.0 mg（基準 33.0 mg）、傾き 6.0° ずれ（許容 5°））。今回は、タイピングの準備をします") is None
+    status = calibration.status(key)
+    assert status["phase"] == "quiet" and "静止時ノイズ 45.0 mg（基準 33.0 mg）、傾き 6.0° ずれ（許容 5°）" in status["warning"]
+    calibration.apply_line(key, "続けて、ノイズ除去の基準を決めます。合図のあと30秒間、普段どおりに文章を打ってください")
+    assert calibration.status(key)["phase"] == "typing_soon"
+    assert calibration.apply_line(key, "  打鍵 51 回から基準を決定：大きさの上限 800 mg") == "ok"
+    assert "基準を取り直しました" in calibration.status(key)["warning"]                 # 最後の画面にも、理由が残る
