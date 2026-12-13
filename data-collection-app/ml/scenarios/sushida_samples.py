@@ -1,0 +1,130 @@
+"""寿司打の記録(data-hub-2 の DB)と、計測した窓(collect-2 の windows.csv)から、判定の学習・評価に使うサンプルを作る
+
+1サンプル = 寿司打の1記録。
+  特徴量: その記録の間に計測した窓の特徴量(feature_keys の順)。窓が複数にまたがるときは、打鍵が一番多い窓を使う
+  ラベル : 終了後アンケートの「疲労(1〜5)」「ストレス(1〜5)」。どちらかが high_score 以上なら「異常」、そうでなければ「通常」
+          (寿司打の結果(正しく打ったキーの数・ミスタイプ数など)は、本番の作業では手に入らないので、特徴量には入れない)
+  作業のまとまり(sitting): 記録と記録の間が sitting_gap_min 分以内なら、同じまとまり(評価では、まとまりごとに分ける)
+
+空欄の特徴量(打鍵が少なく計算できなかった値)は、使うサンプル全部の中央値で埋める。空欄が max_missing 個を超えるサンプルは、使わない。
+使わなかったサンプルは、理由ごとに数えて report に残す。
+"""
+import csv
+import json
+import sqlite3
+import statistics
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Optional
+
+FATIGUE_NAME, STRESS_NAME = "疲労(1〜5)", "ストレス(1〜5)"
+
+
+@dataclass
+class Sample:
+    session_id: int
+    started: datetime
+    ended: datetime
+    fatigue: int
+    stress: int
+    abnormal: bool
+    x: list                      # feature_keys の順の特徴量(空欄は埋めてある)
+    n_events: float
+    sitting: int = 0             # 作業のまとまりの番号(0から)
+    imputed: int = 0             # 埋めた空欄の数
+
+
+@dataclass
+class SampleSet:
+    samples: list
+    feature_keys: list
+    report: dict = field(default_factory=dict)
+
+
+def _time(text: str) -> datetime:
+    return datetime.fromisoformat(text)
+
+
+def _number(value) -> Optional[float]:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return None if number != number else number
+
+
+def _read_sessions(hub_db: Path) -> list:
+    """終了した記録(終了後アンケートに、疲労とストレスの点数があるもの)を、開始の順に返す"""
+    connection = sqlite3.connect(f"file:{hub_db}?mode=ro", uri=True)
+    try:
+        rows = connection.execute("SELECT id, collect_name, started_at, ended_at, values_json FROM sessions WHERE status='done' ORDER BY started_at, id").fetchall()
+    finally:
+        connection.close()
+    sessions = []
+    for session_id, user, started, ended, values_json in rows:
+        values = {entry["base_name"]: entry["value"] for entry in json.loads(values_json or "[]")}
+        sessions.append({"id": session_id, "user": user, "started": _time(started), "ended": _time(ended) if ended else None,
+                         "fatigue": values.get(FATIGUE_NAME), "stress": values.get(STRESS_NAME)})
+    return sessions
+
+
+def _read_windows(dataset_dir: Path, user: str) -> list:
+    """利用者の windows.csv を、全部の日付ぶん読む(開始・終了は、時刻に直す)"""
+    windows = []
+    for path in sorted((dataset_dir / user).glob("*/windows.csv")):
+        with open(path, encoding="utf-8", newline="") as file:
+            for row in csv.DictReader(file):
+                if row.get("window_start") and row.get("window_end"):
+                    windows.append({**row, "_start": _time(row["window_start"]), "_end": _time(row["window_end"])})
+    return windows
+
+
+def load_samples(hub_db, dataset_dir, feature_keys: list, high_score: float = 4, min_events: int = 10,
+                 max_missing: int = 3, sitting_gap_min: int = 30) -> SampleSet:
+    """寿司打の記録から、サンプルの並び(開始の順)を作る"""
+    # 1. 記録ごとに、重なる窓を探す(1つの窓は、1つの記録にしか使わない)
+    report = {"sessions": 0, "no_score": 0, "no_window": 0, "idle": 0, "too_many_missing": 0, "used": 0, "imputed_values": 0}
+    windows_of, used_windows, candidates = {}, set(), []
+    for session in _read_sessions(Path(hub_db)):
+        report["sessions"] += 1
+        if session["fatigue"] is None or session["stress"] is None or session["ended"] is None:
+            report["no_score"] += 1
+            continue
+        windows = windows_of.setdefault(session["user"], _read_windows(Path(dataset_dir), session["user"]))
+        overlapping = [(i, w) for i, w in enumerate(windows)
+                       if (session["user"], i) not in used_windows and w["_start"] < session["ended"] and w["_end"] > session["started"]]
+        if not overlapping:
+            report["no_window"] += 1
+            continue
+        index, window = max(overlapping, key=lambda pair: _number(pair[1].get("n_events")) or 0)
+        if (_number(window.get("n_events")) or 0) < min_events:
+            report["idle"] += 1
+            continue
+        used_windows.add((session["user"], index))
+        candidates.append((session, window))
+
+    # 2. 空欄は、使う記録全部の中央値で埋める(空欄が多すぎる記録は、使わない)
+    raw = [[_number(window.get(key)) for key in feature_keys] for _, window in candidates]
+    medians = [statistics.median([row[c] for row in raw if row[c] is not None] or [0.0]) for c in range(len(feature_keys))]
+    samples, previous_end, sitting = [], None, -1
+    for (session, window), row in zip(candidates, raw):
+        missing = sum(value is None for value in row)
+        if missing > max_missing:
+            report["too_many_missing"] += 1
+            continue
+        if previous_end is None or session["started"] - previous_end > timedelta(minutes=sitting_gap_min):
+            sitting += 1
+        previous_end = session["ended"]
+        report["imputed_values"] += missing
+        samples.append(Sample(
+            session_id=session["id"], started=session["started"], ended=session["ended"],
+            fatigue=int(session["fatigue"]), stress=int(session["stress"]),
+            abnormal=max(session["fatigue"], session["stress"]) >= high_score,
+            x=[medians[c] if value is None else value for c, value in enumerate(row)],
+            n_events=_number(window.get("n_events")) or 0, sitting=sitting, imputed=missing))
+    report["used"] = len(samples)
+    report["normal"] = sum(not s.abnormal for s in samples)
+    report["abnormal"] = sum(s.abnormal for s in samples)
+    report["sittings"] = sitting + 1
+    return SampleSet(samples, list(feature_keys), report)

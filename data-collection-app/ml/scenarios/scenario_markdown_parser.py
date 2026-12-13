@@ -30,6 +30,8 @@ import re
 MODEL_ALIASES = {
     "autoencoder": "autoencoder",
     "ae": "autoencoder",
+    "lstm_autoencoder": "lstm_autoencoder",       # 窓の並び(系列)を見る AE。scenarios/detection/ の「判定だけ」のシナリオで使う
+    "lstm": "lstm_autoencoder",
     "dagmm": "dagmm",
     "svm": "svm",
     "clustering": "clustering",
@@ -44,15 +46,18 @@ EVALUATION_PLAN_SETTING = "計画"
 DATASET_SETTING = "データセット"
 HIGH_SCORE_SETTING = "高いとみなす点"
 DATA_FEATURES_SETTING = "特徴量"
+SEQUENCE_LENGTH_SETTING = "系列の長さ"      # LSTM に入れる、窓の並びの長さ(判定だけのシナリオで使う)
+SITTING_GAP_SETTING = "続きとみなす間隔(分)"  # 記録と記録の間が、これ以内なら、同じ作業の続き(寿司打の記録を、並びにするとき)
 
 # features に書ける、はじめからある名前と、答えの列(labels に書ける列でもある)
-UNSUPERVISED_MODELS = ("autoencoder", "dagmm")      # 答え(labels)を使わないモデル
+UNSUPERVISED_MODELS = ("autoencoder", "dagmm", "lstm_autoencoder")      # 答え(labels)を使わないモデル
 BASE_FEATURES = {"features": "raw", "normal_features": "normal"}    # 書いた名前 → 学習側の特徴量の名前
 LABEL_COLUMNS = ("fatigue_point", "stress_point")
 # モデルごとの、output に書ける名前
 MODEL_OUTPUTS = {
     "autoencoder": ("latent", "decoded", "residual", "anomaly_score"),
     "dagmm": ("anomaly_score",),
+    "lstm_autoencoder": ("anomaly_score",),
     "svm": ("state",),
     "clustering": ("subtype",),
 }
@@ -160,6 +165,10 @@ def _parse_data(data_lines: list) -> dict:
             data["high_score"] = float(value) if "." in value else int(value)
         elif key == DATA_FEATURES_SETTING:
             data["features"] = _split_names(value)
+        elif key in (SEQUENCE_LENGTH_SETTING, SITTING_GAP_SETTING):
+            if not INTEGER_TEXT.match(value) or int(value) < 1:
+                raise ValueError(f"{line_number}行目: {key} は、1以上の整数で書いてください: {value}")
+            data["sequence_length" if key == SEQUENCE_LENGTH_SETTING else "sitting_gap_min"] = int(value)
         else:
             raise ValueError(f"{line_number}行目: 「{DATA_HEADING}」に、未知の設定があります: {key}")
     return data
