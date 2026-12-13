@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 FATIGUE_NAME, STRESS_NAME = "疲労(1〜5)", "ストレス(1〜5)"
+CORRECT_NAME, MISS_NAME = "正しく打ったキーの数", "ミスタイプ数"       # 寿司打フォームの項目(ミス率 = ミス ÷ (正しく + ミス))
 
 
 @dataclass
@@ -64,8 +65,11 @@ def _read_sessions(hub_db: Path) -> list:
     sessions = []
     for session_id, user, started, ended, values_json in rows:
         values = {entry["base_name"]: entry["value"] for entry in json.loads(values_json or "[]")}
+        correct, miss = _number(values.get(CORRECT_NAME)), _number(values.get(MISS_NAME))
         sessions.append({"id": session_id, "user": user, "started": _time(started), "ended": _time(ended) if ended else None,
-                         "fatigue": values.get(FATIGUE_NAME), "stress": values.get(STRESS_NAME)})
+                         "fatigue": values.get(FATIGUE_NAME), "stress": values.get(STRESS_NAME),
+                         "correct": correct, "miss": miss,
+                         "miss_rate": miss / (correct + miss) if correct is not None and miss is not None and correct + miss > 0 else None})
     return sessions
 
 
