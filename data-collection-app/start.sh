@@ -53,6 +53,19 @@ if [[ "$ROLE" != "server" ]] && ! data-hub/.venv/bin/pip --version >/dev/null 2>
 fi
 PIDS=()
 trap 'for pid in "${PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+# 前に起動したものが残っていたら、起動しない(残っていると、一部だけが古いまま動き、画面が「通信に失敗」になる。林: 12/13)
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }   # そのポートで、もう何かが待ち受けているか(ss の無い Mac でも動く)
+if [[ "$ROLE" != "server" ]]; then
+  busy=""
+  for port in 8000 "${ML_BACKEND_PORT:-8001}" 5173 "${DATA_HUB2_BACKEND_PORT:-8010}" "${DATA_HUB2_FRONTEND_PORT:-5180}"; do
+    port_open "$port" && busy+="$port "
+  done
+  if [[ -n "$busy" ]]; then
+    echo "[start] 次のポートがもう使われています: ${busy}" >&2
+    echo "        前に起動したものが残っているかもしれません。data-collection-app/stop.sh で止めてから、起動し直してください" >&2
+    exit 1
+  fi
+fi
 
 # 2. サーバー側: 全体用の ml
 if [[ "$ROLE" == "server" ]]; then
@@ -75,8 +88,21 @@ DATA_HUB2_FRONTEND_PORT="${DATA_HUB2_FRONTEND_PORT:-5180}"
 if [[ -d data-hub-2/.venv && -d data-hub-2/1-Frontend/node_modules ]]; then
   COLLECT_AUTOSTART=$([[ "$ROLE" == "pi" ]] && echo 1 || echo 0) LAN=1 DATA_HUB2_FRONTEND_PORT="$DATA_HUB2_FRONTEND_PORT" \
     data-hub-2/start.sh > /tmp/data-hub-2.log 2>&1 &
-  PIDS+=($!)
+  DH2_PID=$!
+  PIDS+=($DH2_PID)
   DATA_HUB2_URL_NOTE=""
+  # 起動できたかを確かめる(バックエンドと画面のポートが開くまで、最大30秒待つ)。できなければ、理由を見えるところに出す
+  dh2_ok=0
+  for _ in $(seq 1 60); do
+    if ! kill -0 "$DH2_PID" 2>/dev/null; then break; fi
+    if port_open "${DATA_HUB2_BACKEND_PORT:-8010}" && port_open "$DATA_HUB2_FRONTEND_PORT"; then dh2_ok=1; break; fi
+    sleep 0.5
+  done
+  if [[ "$dh2_ok" != 1 ]]; then
+    echo "[start] data-hub-2 が起動できませんでした。ログ(/tmp/data-hub-2.log)の最後:" >&2
+    tail -n 8 /tmp/data-hub-2.log | sed 's/^/        /' >&2
+    DATA_HUB2_URL_NOTE="(起動できませんでした。上の理由を見て、stop.sh で止めてから起動し直してください)"
+  fi
 else
   DATA_HUB2_URL_NOTE="(data-hub-2 の準備が済んでいません。setup.sh を実行してください)"
 fi
