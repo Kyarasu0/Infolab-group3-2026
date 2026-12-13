@@ -46,10 +46,10 @@ def test_画面の学習と同じ流れで_学習でき_一覧に出る(tmp_path
     assert runner.svm is None and len(runner.predict(_data().labeled_x)) == 12
 
 
-def test_寿司打の仕分けたフォルダから_mlのdbを作り_高いとみなす点4で_通常と異常に分かれる(tmp_path, monkeypatch):
+def test_寿司打の仕分けたフォルダから_mlのdbを作り_高いとみなす点3で_通常と異常に分かれる(tmp_path, monkeypatch):
     hub, windows = _make_data(tmp_path, [14], shifted={11, 12, 13})
     _add_events(windows)
-    sort_records(hub, windows, normal_max=2, abnormal_min=4)
+    sort_records(hub, windows, normal_max=2, abnormal_min=3)
     out = windows / "ml_sushida.db"
     assert build_db(windows, out) == {"normal": 11, "abnormal": 3, "no_window": 0}
     connection = sqlite3.connect(out)
@@ -61,7 +61,7 @@ def test_寿司打の仕分けたフォルダから_mlのdbを作り_高いと�
     layer = importlib.import_module("processes.01_selection_layer")
     scenario = load_scenario("06-ae-only")
     settings = layer.apply_scenario(layer.load_settings(), scenario)
-    assert settings["high_score"] == 4 and settings["feature_keys"][0] == "speed"
+    assert settings["high_score"] == 3 and settings["feature_keys"][0] == "speed"
     settings = {**settings, "dataset": "windows/ml_sushida.db", "feature_keys": ["n_events", "speed", "speed_cv"], "max_missing_features": 3}
     selection = layer.select(None, settings)
     assert selection.ready and selection.report["windows"]["normal"] == 11
