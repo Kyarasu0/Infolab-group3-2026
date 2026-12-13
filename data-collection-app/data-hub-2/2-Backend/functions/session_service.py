@@ -153,6 +153,6 @@ def _row_to_record(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
 def list_records(conn: sqlite3.Connection, form_id: int, limit: int) -> list:
     """フォームの記録(答えまで終えた作業)を、新しい順に返す"""
     form_service.get_form(conn, form_id)                           # 無ければ NotFound
-    limit = max(1, min(limit, 100))
+    limit = max(1, min(limit, 10000))
     rows = conn.execute("SELECT * FROM sessions WHERE form_id = ? AND status = 'done' ORDER BY id DESC LIMIT ?", (form_id, limit))
     return [_row_to_record(conn, row) for row in rows]

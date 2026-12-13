@@ -95,7 +95,7 @@ export function InputMode({ forms, users, sessionState, reloadCatalog, actions }
       <StartPanel forms={forms} selectedId={selectedId} onSelect={selectForm} users={users} selectedUserId={selectedUserId}
         onSelectUser={selectUser} onRegisterUser={registerUser} beforeDraft={beforeDraft} onBeforeChange={(featureId, value) => setBeforeDraft((current) => ({ ...current, [featureId]: value }))}
         onStart={start} busy={busy} />
-      {selectedId !== null && <RecordHistory records={records} />}
+      {selectedId !== null && <RecordHistory records={records} total={forms.find((form) => form.id === selectedId)?.record_count ?? records.length} />}
     </>
   );
 }
