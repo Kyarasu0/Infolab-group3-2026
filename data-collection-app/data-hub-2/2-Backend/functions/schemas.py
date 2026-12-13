@@ -51,6 +51,7 @@ class FormIn(BaseModel):
 class SessionIn(BaseModel):
     form_id: int
     user_id: str
+    environment_id: Optional[int] = None                                # 選んだ環境(選ばなければ None)
     before_values: dict[str, Any] = Field(default_factory=dict)         # 開始前アンケートの答え
 
 

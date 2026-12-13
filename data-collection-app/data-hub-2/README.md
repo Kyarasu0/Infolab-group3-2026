@@ -45,7 +45,10 @@
 計測の環境(センサの貼り方・机・PC などのまとまり)を登録する。登録モードの「環境」から。
 - **名前**(重ならない。例: 研究室の机)・**センサ**(ADXL345 / ADXL355)・**メモ**(貼った位置・机・PC など)で登録する。
 - 削除はしない。使わなくなった環境は、「使っていない」にする。
-- いまは登録だけ。次に、同じ環境の計測の準備(静止5秒・タイピング30秒)の基準を、環境ごとに数回分ためて、使い回せるようにする予定(まだ作っていない)。
+- **計測の準備の結果が、環境にたまる**: 入力モードのスタート画面で環境を選ぶと、計測の準備(静止5秒・タイピング30秒)が終わったときに、その結果(閾値・静止時ノイズ・重力の向き・大きさの上限・周波数の範囲)が、その環境に残る。環境を選ばなければ、今までどおり(何も残らない)。
+- **基準**: **使える準備の直近5回の、項目ごとの中央値**。使えない準備(打鍵が足りずタイピングの基準が取れなかった・静止時ノイズが大きすぎる(ADXL345 は 45 mg、ADXL355 は 8 mg 超)・FIFO が溢れた)は、記録には残るが、数えない。登録モードで環境を開くと、基準と、準備の記録の一覧が見える。
+- 環境のセンサと、ラズパイの `COLLECT_SENSOR` が違うと、スタートできない。
+- 基準を使って、30秒のタイピングを省く部分は、まだ作っていない(次の作業)。
 - センサを貼り直した・机や PC を替えたときは、別の環境として登録する。
 
 ### 入力
@@ -83,7 +86,7 @@ data-hub-2/
 ├── data/         SQLite(data-hub-2.db。git 管理外)
 └── tests/        pytest(バックエンド)
 ```
-- `2-Backend/functions/`: `user_service`(利用者)・`environment_service`(環境)・`shared_form_service`(フォームの共有)・`feature_service`(特徴量)・`form_service`(フォーム。2つのアンケート・保存先)・`session_service`(作業の流れ)・`answer_validation`(答えの検査)・`export_service`(`sessions.json` の書き出し)・`collector`(collect-2 の起動・停止)・`calibration_status`(準備の段階の読み取り)・`database`(SQLite)
+- `2-Backend/functions/`: `user_service`(利用者)・`environment_service`(環境と、準備の結果・基準)・`shared_form_service`(フォームの共有)・`feature_service`(特徴量)・`form_service`(フォーム。2つのアンケート・保存先)・`session_service`(作業の流れ)・`answer_validation`(答えの検査)・`export_service`(`sessions.json` の書き出し)・`collector`(collect-2 の起動・停止)・`calibration_status`(準備の段階の読み取り)・`database`(SQLite)
 - データの形は `3-Shared/README.md`。
 
 ## 起動

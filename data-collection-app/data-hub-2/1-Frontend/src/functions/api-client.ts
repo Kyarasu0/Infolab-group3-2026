@@ -7,7 +7,7 @@
 
 import apiList from "@shared/api-list.json";
 import type {
-  AnswerRecord, AnswerValues, Calibration, Environment, EnvironmentInput, EnvironmentUpdateInput, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
+  AnswerRecord, AnswerValues, Calibration, Environment, EnvironmentCalibrationRecord, EnvironmentInput, EnvironmentUpdateInput, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
 } from "@/functions/api-types";
 
 // APIの名前から、一覧の項目(メソッドとパス)を探す(なければ例外)
@@ -59,6 +59,7 @@ export const fetchUsers = () => callApi<User[]>("get_users");
 export const createUser = (input: UserCreateInput) => callApi<User>("post_user", {}, input);
 export const updateUser = (userId: string, changes: UserUpdateInput) => callApi<User>("put_user", { user_id: userId }, changes);
 export const fetchEnvironments = () => callApi<Environment[]>("get_environments");
+export const fetchEnvironmentCalibrations = (id: number) => callApi<EnvironmentCalibrationRecord[]>("get_environment_calibrations", { environment_id: id }, undefined, { limit: 20 });
 export const createEnvironment = (input: EnvironmentInput) => callApi<Environment>("post_environment", {}, input);
 export const updateEnvironment = (id: number, changes: EnvironmentUpdateInput) => callApi<Environment>("put_environment", { environment_id: id }, changes);
 
@@ -75,8 +76,8 @@ export const importFormTemplate = (fileName: string) => callApi<Form>("post_form
 
 // 作業(計測 → 作業終わり → 各項目の入力)
 export const fetchActiveSession = () => callApi<Session | null>("get_active_session");
-export const startSession = (formId: number, userId: string, beforeValues: AnswerValues) =>
-  callApi<Session>("post_session", {}, { form_id: formId, user_id: userId, before_values: beforeValues });
+export const startSession = (formId: number, userId: string, beforeValues: AnswerValues, environmentId: number | null) =>
+  callApi<Session>("post_session", {}, { form_id: formId, user_id: userId, before_values: beforeValues, environment_id: environmentId });
 export const fetchCalibration = (sessionId: number) => callApi<Calibration>("get_calibration", { session_id: sessionId });
 export const recalibrate = (sessionId: number) => callApi<Calibration>("post_recalibration", { session_id: sessionId });
 export const endSession = (sessionId: number) => callApi<Session>("post_session_end", { session_id: sessionId });

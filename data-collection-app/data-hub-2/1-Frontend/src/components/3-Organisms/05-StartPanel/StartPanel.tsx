@@ -1,9 +1,10 @@
-// スタート画面: フォームを1つ選び、開始前アンケートに答え、利用者を選んで(初めての方は登録して)、スタートする
-import type { Form, User } from "@/functions/api-types";
+// スタート画面: フォームを1つ選び、開始前アンケートに答え、利用者と環境を選んで(初めての方は登録して)、スタートする
+import type { Environment, Form, User } from "@/functions/api-types";
 import { answerProblems, type AnswerDraft } from "@/functions/answer-draft";
 import { Banner } from "../../1-Atoms/06-Banner/Banner";
 import { Button } from "../../1-Atoms/01-Button/Button";
 import { Card } from "../../1-Atoms/02-Card/Card";
+import { SelectField } from "../../1-Atoms/07-SelectField/SelectField";
 import { FieldBlock } from "../../2-Molecules/05-FieldBlock/FieldBlock";
 import { ScreenHeader } from "../../2-Molecules/01-ScreenHeader/ScreenHeader";
 import { BeforeSurvey } from "../12-BeforeSurvey/BeforeSurvey";
@@ -17,6 +18,9 @@ interface StartPanelProps {
   onSelect: (formId: number) => void;
   beforeDraft: AnswerDraft;
   onBeforeChange: (featureId: number, value: number | string) => void;
+  environments: Environment[];
+  selectedEnvironmentId: number | null;
+  onSelectEnvironment: (environmentId: number | null) => void;
   users: User[];
   selectedUserId: string | null;
   onSelectUser: (userId: string) => void;
@@ -25,7 +29,7 @@ interface StartPanelProps {
   busy: boolean;
 }
 
-export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeChange, users, selectedUserId, onSelectUser, onRegisterUser, onStart, busy }: StartPanelProps) {
+export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeChange, environments, selectedEnvironmentId, onSelectEnvironment, users, selectedUserId, onSelectUser, onRegisterUser, onStart, busy }: StartPanelProps) {
   if (forms.length === 0) {
     return (
       <>
@@ -64,6 +68,12 @@ export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeC
         )}
         <FieldBlock label="利用者" hint="計測データは、この利用者のIDのフォルダに残ります">
           <UserPicker users={users} selectedId={selectedUserId} onSelect={onSelectUser} />
+        </FieldBlock>
+        <FieldBlock label="環境" hint="環境を選ぶと、計測の準備(静止・タイピング)の結果が、その環境にたまります。環境は、登録モードで登録します。">
+          <SelectField value={selectedEnvironmentId === null ? "" : String(selectedEnvironmentId)} onChange={(value) => onSelectEnvironment(value === "" ? null : Number(value))}
+            options={[{ value: "", label: "選ばない" }, ...environments.filter((environment) => environment.active).map((environment) => ({
+              value: String(environment.id), label: `${environment.name}(準備 ${Math.min(environment.calibration.usable_count, environment.calibration.required)}/${environment.calibration.required}回)`,
+            }))]} />
         </FieldBlock>
         <UserRegistration noUsers={users.length === 0} onRegister={onRegisterUser} />
         {selected === null && <p className={styles.problem}>フォームを選んでください</p>}

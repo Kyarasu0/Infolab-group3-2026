@@ -7,6 +7,7 @@ import { EnvironmentList } from "../../3-Organisms/18-EnvironmentList/Environmen
 import { UserEditor } from "../../3-Organisms/16-UserEditor/UserEditor";
 import { UserList } from "../../3-Organisms/15-UserList/UserList";
 import type { Actions } from "./useActions";
+import { useEnvironmentCalibrations } from "./useEnvironmentCalibrations";
 import type { Navigation } from "./useNavigation";
 
 interface RegisterModeProps {
@@ -19,7 +20,8 @@ interface RegisterModeProps {
 
 export function RegisterMode({ users, environments, reload, navigation, actions }: RegisterModeProps) {
   const { editing } = navigation;
-  const { guard, notify, busy } = actions;
+  const { guard, notify, busy, fail } = actions;
+  const calibrations = useEnvironmentCalibrations(editing?.type === "environment" ? editing.id : null, fail);
 
   // 利用者の登録・保存(削除は無い。直すときは、画面の値をそのまま送る)
   const saveUser = (id: string | null, input: UserCreateInput) => guard(async () => {
@@ -45,7 +47,7 @@ export function RegisterMode({ users, environments, reload, navigation, actions 
   }
   if (editing?.type === "environment") {
     const environment = environments.find((entry) => entry.id === editing.id) ?? null;
-    return <EnvironmentEditor key={editing.id ?? "new"} environment={environment} busy={busy} onBack={navigation.close} onSubmit={(input) => saveEnvironment(editing.id, input)} />;
+    return <EnvironmentEditor key={editing.id ?? "new"} environment={environment} calibrations={calibrations} busy={busy} onBack={navigation.close} onSubmit={(input) => saveEnvironment(editing.id, input)} />;
   }
   return (
     <>

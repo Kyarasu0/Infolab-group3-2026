@@ -22,7 +22,7 @@ export function Home() {
       error={actions.error} onDismissError={actions.clearError} toast={actions.toast}>
       {loading && <p>読み込み中…</p>}
       {!loading && navigation.mode === "input" && (
-        <InputMode forms={catalog.forms} users={catalog.users} sessionState={sessionState} reloadCatalog={catalog.reload} actions={actions} />
+        <InputMode forms={catalog.forms} users={catalog.users} environments={catalog.environments} sessionState={sessionState} reloadCatalog={catalog.reload} actions={actions} />
       )}
       {!loading && navigation.mode === "build" && (
         <BuildMode features={catalog.features} forms={catalog.forms} templates={templateState.templates} reloadTemplates={templateState.reload} reload={catalog.reload} navigation={navigation} actions={actions} />

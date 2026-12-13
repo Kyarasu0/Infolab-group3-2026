@@ -88,9 +88,20 @@ def apply_line(key: int, line: str) -> Optional[str]:
     return phase if phase in FINAL else None
 
 
-def _watch(key: int, log_path: Path, offset: int, process) -> None:
-    """collect.py start のログを、書かれた分から読んで、段階を進める"""
+def _watch(key: int, log_path: Path, offset: int, process, on_done=None) -> None:
+    """collect.py start のログを、書かれた分から読んで、段階を進める。準備が終わったら(ok・low・error)、on_done(段階)を1回呼ぶ"""
     buffer, last_change = "", time.time()
+    done = []
+
+    def finish(phase) -> bool:
+        if phase and on_done is not None and not done:
+            done.append(phase)
+            try:
+                on_done(phase)
+            except Exception as error:                 # 後始末の失敗で、見張りを止めない
+                print(f"[calibration] 準備の後始末に失敗しました: {error}", flush=True)
+        return bool(phase)
+
     try:
         with open(log_path, encoding="utf-8", errors="replace") as log:
             log.seek(offset)
@@ -101,14 +112,15 @@ def _watch(key: int, log_path: Path, offset: int, process) -> None:
                     buffer += chunk
                     *lines, buffer = buffer.split("\n")
                     for line in lines:
-                        if apply_line(key, line):
+                        if finish(apply_line(key, line)):
                             return
                 exited = process is not None and process.poll() is not None
                 if exited and not chunk:
-                    if buffer and apply_line(key, buffer):
+                    if buffer and finish(apply_line(key, buffer)):
                         return
                     if _status.get(key, {}).get("phase") not in FINAL:
                         mark_error(key, "計測のプログラムが途中で終わりました(collect のログを確認してください)")
+                    finish(_status.get(key, {}).get("phase"))
                     return
                 if time.time() - last_change > WATCH_LIMIT_SEC:
                     return
@@ -117,9 +129,9 @@ def _watch(key: int, log_path: Path, offset: int, process) -> None:
         mark_error(key, f"計測のログを読めません: {error}")
 
 
-def watch(key: int, log_path: Path, offset: int, process=None) -> None:
-    """collect.py start を起動した直後に呼ぶ(裏で見張る)"""
-    threading.Thread(target=_watch, args=(key, Path(log_path), offset, process), daemon=True, name=f"calibration-{key}").start()
+def watch(key: int, log_path: Path, offset: int, process=None, on_done=None) -> None:
+    """collect.py start を起動した直後に呼ぶ(裏で見張る)。準備が終わったら、on_done(段階)を呼ぶ"""
+    threading.Thread(target=_watch, args=(key, Path(log_path), offset, process, on_done), daemon=True, name=f"calibration-{key}").start()
 
 
 def forget(key: int) -> None:

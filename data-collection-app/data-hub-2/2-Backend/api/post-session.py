@@ -10,4 +10,4 @@ from functions.schemas import SessionIn
 def post_session(body: SessionIn) -> dict:
     """作業のスタート"""
     with database.connect() as conn:
-        return session_service.start_session(conn, body.form_id, body.user_id, body.before_values)
+        return session_service.start_session(conn, body.form_id, body.user_id, body.before_values, body.environment_id)

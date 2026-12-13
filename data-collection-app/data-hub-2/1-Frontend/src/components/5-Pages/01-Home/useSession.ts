@@ -16,8 +16,8 @@ export function useSession(onError: (reason: unknown) => void) {
 
   return {
     session, loaded,
-    start: async (formId: number, userId: string, beforeValues: AnswerValues) => {
-      await startSession(formId, userId, beforeValues);
+    start: async (formId: number, userId: string, beforeValues: AnswerValues, environmentId: number | null) => {
+      await startSession(formId, userId, beforeValues, environmentId);
       await refresh();
     },
     // 作業終わり。終了後アンケートが無いフォームは、このまま done(記録した)になる。結果の status を返す
