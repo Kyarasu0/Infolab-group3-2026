@@ -1,6 +1,6 @@
 // 環境の一覧: 右上の + で新規登録、各行のペンで編集
 import type { Environment } from "@/functions/api-types";
-import { sensorLabel } from "@/functions/environment";
+import { calibrationText, sensorLabel } from "@/functions/environment";
 import { IconButton } from "../../1-Atoms/04-IconButton/IconButton";
 import { ListRow } from "../../2-Molecules/02-ListRow/ListRow";
 import { ScreenHeader } from "../../2-Molecules/01-ScreenHeader/ScreenHeader";
@@ -22,7 +22,7 @@ export function EnvironmentList({ environments, onCreate, onEdit }: EnvironmentL
         <ul className={styles.list}>
           {environments.map((environment) => (
             <ListRow key={environment.id} title={environment.name} onEdit={() => onEdit(environment)}
-              subtitle={`${sensorLabel(environment.sensor)} / ${environment.active ? "使っている" : "使っていない"}${environment.note ? ` / ${environment.note}` : ""}`} />
+              subtitle={`${sensorLabel(environment.sensor)} / ${environment.active ? "使っている" : "使っていない"} / ${calibrationText(environment)}${environment.note ? ` / ${environment.note}` : ""}`} />
           ))}
         </ul>
       )}

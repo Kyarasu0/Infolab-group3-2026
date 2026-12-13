@@ -71,8 +71,24 @@ export interface Environment {
   sensor: SensorName;
   note: string;                   // 置き場所・机・PC などの説明
   active: boolean;                // 使っているか
+  calibration: EnvironmentCalibration;
   created_at: string;
   updated_at: string;
+}
+// 環境の基準(使える準備の直近の回数ぶんの、項目ごとの中央値)。g は重力加速度の単位
+export interface EnvironmentReference {
+  threshold_g: number; noise_mg: number; floor_ref_g: number; effective_rate_hz: number;
+  amp_max_g: number; centroid_lo_hz: number; centroid_hi_hz: number; peak_median_g: number;
+  gravity: number[]; gravity_g: number;
+  based_on: number;               // 何回ぶんの中央値か
+}
+// 環境ごとの、計測の準備の貯まり具合。ready が true なら、基準(reference)ができている
+export interface EnvironmentCalibration { usable_count: number; required: number; ready: boolean; reference: EnvironmentReference | null }
+// 準備の記録1件(基準に使えたかつき)
+export interface EnvironmentCalibrationRecord {
+  id: number; environment_id: number; session_id: number | null; measured_at: string; usable: boolean;
+  threshold_mg: number; noise_mg: number; ref_events: number | null;
+  amp_max_g: number | null; centroid_lo_hz: number | null; centroid_hi_hz: number | null;
 }
 // 登録するときに送るもの(sensor・note・active は省略できる)
 export interface EnvironmentInput { name: string; sensor?: SensorName; note?: string; active?: boolean }
@@ -111,6 +127,8 @@ export interface Session {
   before_features: Feature[];     // スタートしたときの写し
   after_features: Feature[];      // 終了後アンケートで入力する項目(順番どおり)
   before_values: AnswerItem[];    // スタートのときに答えた、開始前アンケート
+  environment_id: number | null;  // 選んだ環境(選ばなければ null)
+  environment_name: string | null;
 }
 
 // 計測の準備(ノイズ設定)の段階

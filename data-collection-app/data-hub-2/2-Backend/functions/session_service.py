@@ -11,7 +11,7 @@ import sqlite3
 from datetime import datetime
 from typing import Optional
 
-from functions import backend_settings, calibration_status, collector, export_service, form_service, user_service
+from functions import backend_settings, calibration_status, collector, environment_service, export_service, form_service, user_service
 from functions.answer_validation import validate_answers
 from functions.database import now_text
 from functions.errors import Conflict, Invalid, NotFound
@@ -28,7 +28,13 @@ def _row_to_session(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "collect_enabled": bool(row["collect_enabled"]), "before_features": features["before"], "after_features": features["after"],
         "sensor": backend_settings.collect_sensor() if row["collect_enabled"] else None,      # 今の設定(記録のセンサは、計測データの meta.json に残る)
         "before_values": json.loads(row["before_values_json"]),
+        "environment_id": row["environment_id"], "environment_name": _environment_name(conn, row["environment_id"]),
     }
+
+
+def _environment_name(conn: sqlite3.Connection, environment_id: Optional[int]) -> Optional[str]:
+    row = None if environment_id is None else conn.execute("SELECT name FROM environments WHERE id = ?", (environment_id,)).fetchone()
+    return row["name"] if row else None
 
 
 def _display_name(conn: sqlite3.Connection, user_id: str) -> str:
@@ -51,9 +57,17 @@ def active_session(conn: sqlite3.Connection) -> Optional[dict]:
     return None if row is None else _row_to_session(conn, row)
 
 
-def start_session(conn: sqlite3.Connection, form_id: int, user_id: str, before_values: dict) -> dict:
+def start_session(conn: sqlite3.Connection, form_id: int, user_id: str, before_values: dict, environment_id: Optional[int] = None) -> dict:
     # 1. 登録済みで、参加中の利用者(利用者IDが、計測データのフォルダ名 = collect.py の --name になる)
     user = user_service.require_active_user(conn, user_id)
+
+    # 1.5 選んだ環境(登録済みで、使っていて、センサがこのラズパイのセンサと同じ)
+    if environment_id is not None:
+        environment = environment_service.get_environment(conn, environment_id)
+        if not environment["active"]:
+            raise Invalid(f"この環境は、使っていない設定です: {environment['name']}(登録モードで、使っているに戻せます)")
+        if collector.enabled() and environment["sensor"] != backend_settings.collect_sensor():
+            raise Conflict(f"この環境のセンサは {environment['sensor'].upper()} ですが、この計測は {backend_settings.collect_sensor().upper()} で動いています")
 
     # 2. 作業は、同時に1つだけ。data-hub の collect が動いていたら、始めない(センサの取り合いになる)
     if active_session(conn) is not None:
@@ -67,12 +81,12 @@ def start_session(conn: sqlite3.Connection, form_id: int, user_id: str, before_v
 
     # 4. 作業を記録して、計測を始める(計測を動かしていない PC では、記録だけ)
     session_id = conn.execute(
-        "INSERT INTO sessions (form_id, form_name, collect_name, status, collect_enabled, features_json, before_values_json, started_at)"
-        " VALUES (?, ?, ?, 'measuring', ?, ?, ?, ?)",
-        (form_id, form["name"], user["user_id"], int(collector.enabled()),
+        "INSERT INTO sessions (form_id, form_name, collect_name, environment_id, status, collect_enabled, features_json, before_values_json, started_at)"
+        " VALUES (?, ?, ?, ?, 'measuring', ?, ?, ?, ?)",
+        (form_id, form["name"], user["user_id"], environment_id, int(collector.enabled()),
          json.dumps({"before": form["before_features"], "after": form["after_features"]}, ensure_ascii=False),
          json.dumps(before, ensure_ascii=False), now_text())).lastrowid
-    collector.start(session_id, user["user_id"], backend_settings.ML_DATA_DIR / form["data_folder"])
+    collector.start(session_id, user["user_id"], backend_settings.ML_DATA_DIR / form["data_folder"], environment_id)
     return get_session(conn, session_id)
 
 
@@ -127,7 +141,7 @@ def recalibrate(conn: sqlite3.Connection, session_id: int) -> dict:
         raise Conflict("この PC では計測を動かしていません(試し用)")
     data_dir = backend_settings.ML_DATA_DIR / session["data_folder"]
     collector.stop(session_id, session["user_id"])
-    collector.start(session_id, session["user_id"], data_dir)          # 止まるのを待ってから始める(collector の中で待つ)
+    collector.start(session_id, session["user_id"], data_dir, session["environment_id"])          # 止まるのを待ってから始める(collector の中で待つ)
     return calibration_status.status(session_id)
 
 

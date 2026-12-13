@@ -1,6 +1,7 @@
 """作業のスタート・終わりで、collect-2 の計測を始める・止める(data-hub/collect_control_by_Kyarasu.py と同じ動き)
 
-  start(session_id, collect_name, data_dir): collect-2 の collect.py start --name <名前> --data-dir <保存先>(裏で起動)し、準備のログを見張る
+  start(session_id, collect_name, data_dir, environment_id): collect-2 の collect.py start --name <名前> --data-dir <保存先>(裏で起動)し、準備のログを見張る。
+                                            環境を選んでいたら、準備の結果を、その環境に残す
   stop(session_id, collect_name)            : collect.py stop(途中の窓を保存)
 
 COLLECT_AUTOSTART=1 のときだけ動く(センサのない PC では、何もしない。フォームの動作だけ試せる)。
@@ -15,9 +16,10 @@ import shlex
 import signal
 import subprocess
 import threading
+import time
 from typing import Optional
 
-from functions import backend_settings, calibration_status
+from functions import backend_settings, calibration_status, database, environment_service
 
 LOG_FILE_NAME = "start_by_data_hub_2.log"
 _stopping: dict = {}      # 名前 -> 止めている最中のスレッド(止まりきる前に、始め直さないため)
@@ -69,7 +71,26 @@ def _stop_sensing_app() -> None:
         subprocess.run(["bash", str(script)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
 
 
-def _start(session_id: int, collect_name: str, data_dir) -> None:
+def _save_calibration(session_id: int, environment_id: int, phase: str, started_at: float) -> None:
+    """準備が終わったら、その結果(collect.py が書いた状態ファイルの calibration)を、選んだ環境に残す"""
+    if phase not in ("ok", "low"):
+        return
+    state_file = backend_settings.COLLECT_DIR / ".collect_state.json"
+    for _ in range(30):                                       # 状態ファイルは、準備のログの少しあとに書かれる(今回の起動のものを待つ)
+        try:
+            if state_file.stat().st_mtime >= started_at:
+                calibration = json.loads(state_file.read_text(encoding="utf-8"))["calibration"]
+                break
+        except (OSError, ValueError, KeyError):
+            pass
+        time.sleep(0.5)
+    else:
+        return
+    with database.connect() as conn:
+        environment_service.add_calibration(conn, environment_id, session_id, calibration)
+
+
+def _start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None) -> None:
     pending = _stopping.get(collect_name)
     if pending and pending.is_alive():                        # 止まるのを待ってから、始める
         pending.join(timeout=70)
@@ -90,17 +111,19 @@ def _start(session_id: int, collect_name: str, data_dir) -> None:
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
             env={**os.environ, "PYTHONUNBUFFERED": "1"})         # 合図の行が、すぐログに出るようにする
         _starting[session_id] = process
-        calibration_status.watch(session_id, log_path, offset, process)
+        started_at = time.time()
+        on_done = None if environment_id is None else (lambda phase: _save_calibration(session_id, environment_id, phase, started_at))
+        calibration_status.watch(session_id, log_path, offset, process, on_done)
     except Exception as error:                                # 計測が始められなくても、フォームの動作は止めない
         calibration_status.mark_error(session_id, f"計測を始められませんでした: {error}")
 
 
-def start(session_id: int, collect_name: str, data_dir) -> bool:
+def start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None) -> bool:
     """計測を始める(すぐ返る。準備の進み具合は calibration_status で読む)"""
     if not enabled():
         return False
     calibration_status.mark_preparing(session_id)             # 前回の準備の結果が、画面に残らないようにする
-    threading.Thread(target=_start, args=(session_id, collect_name, data_dir), daemon=True, name=f"collect-start-{session_id}").start()
+    threading.Thread(target=_start, args=(session_id, collect_name, data_dir, environment_id), daemon=True, name=f"collect-start-{session_id}").start()
     return True
 
 

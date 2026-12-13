@@ -26,6 +26,14 @@ CREATE TABLE IF NOT EXISTS environments (           -- 計測の環境(センサ
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS environment_calibrations (   -- 環境ごとの、計測の準備(静止+タイピング)の結果。基準は、使えるものの直近の中央値
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    environment_id INTEGER NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+    session_id INTEGER,                            -- どの作業の準備か
+    measured_at TEXT NOT NULL,
+    usable INTEGER NOT NULL,                       -- 基準に使えるか(タイピングの基準が取れ、ノイズが大きすぎない)
+    values_json TEXT NOT NULL                      -- collect.py の calibration(閾値・ノイズ・重力・大きさの上限・周波数の範囲など)
+);
 CREATE TABLE IF NOT EXISTS features (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
@@ -57,6 +65,7 @@ CREATE TABLE IF NOT EXISTS sessions (               -- 作業1回(スタート �
     form_id INTEGER NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
     form_name TEXT NOT NULL,
     collect_name TEXT NOT NULL,                    -- collect.py の --name(計測データのフォルダ名)
+    environment_id INTEGER,                        -- 選んだ環境(選ばなければ NULL)
     status TEXT NOT NULL,                          -- measuring / answering / done / cancelled
     collect_enabled INTEGER NOT NULL,              -- 計測(collect.py)を動かしたか
     features_json TEXT NOT NULL,                   -- スタートしたときの、フォームの特徴量 {"before": [...], "after": [...]}(あとで編集しても、この作業の項目は変わらない)
@@ -92,6 +101,8 @@ def connect():
         if "data_folder" not in {row[1] for row in connection.execute("PRAGMA table_info(forms)")}:
             connection.close()
             raise RuntimeError(f"古い形のデータベースです。{path} を消して(または別の場所にして)、作り直してください")
+        if "environment_id" not in {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}:      # 環境を足す前のデータベース
+            connection.execute("ALTER TABLE sessions ADD COLUMN environment_id INTEGER")
         _initialized.add(str(path))
 
     # 3. 成功なら保存、失敗なら取り消して、閉じる

@@ -31,6 +31,7 @@ export function MeasuringPanel({ session, calibration, busy, onEnd, onCancel, on
         <Timer startedAt={session.started_at} />
         <p className={styles.sub}>
           利用者: {formatUser(session.user_id, session.user_display_name)} / 保存先: ml/data/{session.data_folder}
+          {session.environment_name && <> / 環境: {session.environment_name}</>}
           {session.sensor && <> / センサ: {session.sensor.toUpperCase()}</>}
         </p>
         {isCalibrating(calibration) && <p className={styles.sub}>まだ準備の途中です。終わるまで待つことをおすすめします(このまま終わることもできます)。</p>}

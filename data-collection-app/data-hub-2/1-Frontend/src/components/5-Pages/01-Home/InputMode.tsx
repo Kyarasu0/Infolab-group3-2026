@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 
 import { draftToAnswerValues, type AnswerDraft } from "@/functions/answer-draft";
 import { createUser } from "@/functions/api-client";
-import type { Form, User } from "@/functions/api-types";
+import type { Environment, Form, User } from "@/functions/api-types";
+import { loadSelectedEnvironmentId, saveSelectedEnvironmentId } from "@/functions/environment";
 import { loadSelectedUserId, saveSelectedUserId } from "@/functions/user";
 import { AnswerForm } from "../../3-Organisms/10-AnswerForm/AnswerForm";
 import { MeasuringPanel } from "../../3-Organisms/08-MeasuringPanel/MeasuringPanel";
@@ -17,17 +18,19 @@ import { useRecords } from "./useRecords";
 interface InputModeProps {
   forms: Form[];
   users: User[];
+  environments: Environment[];
   sessionState: ReturnType<typeof useSession>;
   reloadCatalog: () => Promise<void>;
   actions: Actions;
 }
 
-export function InputMode({ forms, users, sessionState, reloadCatalog, actions }: InputModeProps) {
+export function InputMode({ forms, users, environments, sessionState, reloadCatalog, actions }: InputModeProps) {
   const { session } = sessionState;
   const { guard, notify, busy, fail } = actions;
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [beforeDraft, setBeforeDraft] = useState<AnswerDraft>({});       // 開始前アンケートの答え(フォームを替えたら、空にする)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(loadSelectedUserId);   // 前回選んだ利用者
+  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<number | null>(loadSelectedEnvironmentId);   // 前回選んだ環境(選ばないなら null)
   const [recordsVersion, setRecordsVersion] = useState(0);
   const { calibration, restart } = useCalibration(session);
   const records = useRecords(session === null ? selectedId : null, recordsVersion, fail);
@@ -40,6 +43,14 @@ export function InputMode({ forms, users, sessionState, reloadCatalog, actions }
     if (selectedUserId !== null && !users.some((user) => user.active && user.user_id === selectedUserId)) setSelectedUserId(null);
   }, [users, selectedUserId]);
 
+  useEffect(() => {      // 選んでいた環境が、使っていない設定になった(または無くなった)ときも、外す
+    if (selectedEnvironmentId !== null && !environments.some((environment) => environment.active && environment.id === selectedEnvironmentId)) setSelectedEnvironmentId(null);
+  }, [environments, selectedEnvironmentId]);
+
+  const selectEnvironment = (environmentId: number | null) => {
+    setSelectedEnvironmentId(environmentId);
+    saveSelectedEnvironmentId(environmentId);
+  };
   const selectUser = (userId: string) => {
     setSelectedUserId(userId);
     saveSelectedUserId(userId);
@@ -63,7 +74,7 @@ export function InputMode({ forms, users, sessionState, reloadCatalog, actions }
   const start = () => {
     const form = forms.find((entry) => entry.id === selectedId);
     return form && selectedUserId !== null && guard(async () => {
-      await sessionState.start(form.id, selectedUserId, draftToAnswerValues(form.before_features, beforeDraft));
+      await sessionState.start(form.id, selectedUserId, draftToAnswerValues(form.before_features, beforeDraft), selectedEnvironmentId);
       setBeforeDraft({});
     });
   };
@@ -93,6 +104,7 @@ export function InputMode({ forms, users, sessionState, reloadCatalog, actions }
   return (
     <>
       <StartPanel forms={forms} selectedId={selectedId} onSelect={selectForm} users={users} selectedUserId={selectedUserId}
+        environments={environments} selectedEnvironmentId={selectedEnvironmentId} onSelectEnvironment={selectEnvironment}
         onSelectUser={selectUser} onRegisterUser={registerUser} beforeDraft={beforeDraft} onBeforeChange={(featureId, value) => setBeforeDraft((current) => ({ ...current, [featureId]: value }))}
         onStart={start} busy={busy} />
       {selectedId !== null && <RecordHistory records={records} total={forms.find((form) => form.id === selectedId)?.record_count ?? records.length} />}
