@@ -14,6 +14,7 @@ from scenarios.scenario_loader import merge_parameters, validate_scenario
 from scenarios.training_data import TrainingData
 
 NORMAL_STATE = "normal"
+ABNORMAL_STATE = "abnormal"       # SVM が無いシナリオ(AE だけ)は、乖離を見つけたら、状態の名前の代わりに、これを返す
 DEFAULT_MAX_MISSING_FEATURES = 3   # 予測のとき、1サンプルで埋めてよい欠損の数(学習側の max_missing_features と同じ)
 
 
@@ -83,11 +84,13 @@ class ScenarioRunner:
         use_gate = detector is not None and self.scenario.get("anomaly_gate", True)
         active = detector.is_anomalous(ae_x) if use_gate else np.ones(row_count, bool)
 
-        # 3. 乖離のあるサンプルだけ、SVMで状態を判定する
+        # 3. 乖離のあるサンプルだけ、SVMで状態を判定する(SVM が無いシナリオは、「異常」とだけ判定する)
         states = [NORMAL_STATE] * row_count
         probabilities = [None] * row_count
         svm_features = features[self.input_of("svm")]
-        if active.any():
+        if self.svm is None:
+            states = [ABNORMAL_STATE if flag else NORMAL_STATE for flag in active]
+        elif active.any():
             active_features = svm_features[active]
             for row, state, probability in zip(
                 np.flatnonzero(active),
@@ -125,9 +128,9 @@ class ScenarioRunner:
                 cluster_materials[label] = (
                     cluster_features[rows], model.predict(cluster_features[rows])
                 )
-        return compute_metrics(
-            predictions, test_data.labels, normal_predictions, cluster_materials
-        )
+        # SVM が無いシナリオは、状態を当てないので、異常はすべて「異常」として数える(正解率 = 異常を見つけた割合)
+        labels = test_data.labels if self.svm is not None else np.array([ABNORMAL_STATE] * len(test_data.labels))
+        return compute_metrics(predictions, labels, normal_predictions, cluster_materials)
 
     def evaluate_per_model(self, test_data: TrainingData) -> dict:
         """モデル単体の成功率(ほかのモデルの判定を通さずに、そのモデルだけで測る)
