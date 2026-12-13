@@ -9,4 +9,4 @@ AE だけで、通常か異常かを判定する(状態の当てものはしな�
 - 計画: leave-one-out
 
 ## パイプライン
-1. AutoEncoder(latent_dim = 4, hidden_layers = 2)[input | features: normal_features, labels: null][output | anomaly_score]
+1. AutoEncoder(latent_dim = 4, hidden_layers = 2, epochs = 3000, learning_rate = 0.01, threshold_cv_folds = 5)[input | features: normal_features, labels: null][output | anomaly_score]

@@ -28,7 +28,7 @@ def data_path(tmp_path):
 
 
 def test_全評価計画が読み込める():
-    assert {"kfold-5", "kfold-10", "holdout-30"} <= set(list_plan_names())
+    assert {"kfold-3", "kfold-5", "kfold-10", "holdout-30"} <= set(list_plan_names())
     assert all(load_plan(name)["method"] in ("kfold", "holdout") for name in list_plan_names())
 
 

@@ -9,7 +9,7 @@ AE だけで、通常か異常かを判定する(疲労・ストレスの種類�
 - 特徴量: speed, speed_cv, strength_median_g, strength_cv, strength_top10_g, interrupt_rate_per_min, activity_ratio, centroid_median_hz
 
 ## 評価
-- 計画: kfold-5
+- 計画: kfold-3
 
 ## パイプライン
-1. AutoEncoder(latent_dim = 2, hidden_layers = 2)[input | features: normal_features, labels: null][output | latent, decoded, residual, anomaly_score]
+1. AutoEncoder(latent_dim = 4, hidden_layers = 2, epochs = 3000, learning_rate = 0.01, threshold_cv_folds = 5)[input | features: normal_features, labels: null][output | latent, decoded, residual, anomaly_score]

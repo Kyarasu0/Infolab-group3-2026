@@ -191,13 +191,29 @@ class Autoencoder:
         self.loss_history = self._train(scaled_x, rng, on_epoch)
 
         # 5. 乖離とみなす閾値を決める
-        # 5-1. 学習に使った通常データの、再構成誤差を求める
-        errors = self.reconstruction_error(x)
+        # 5-1. 通常データの、再構成誤差を求める(threshold_cv_folds が2以上なら、学習に使わなかった通常の誤差。そうでなければ、学習に使った通常の誤差)
+        folds = int(self.params.get("threshold_cv_folds", 0))
+        errors = self._out_of_fold_errors(x, folds) if folds >= 2 and len(x) >= 2 * folds else self.reconstruction_error(x)
         # 5-2. その誤差の上位 (100 - anomaly_percentile)% の境目を、閾値にする
         self.anomaly_threshold = float(
             np.percentile(errors, self.params["anomaly_percentile"])
         )
         return self.loss_history
+
+    def _out_of_fold_errors(self, x: np.ndarray, folds: int) -> np.ndarray:
+        """通常データを folds 個に分け、1つを除いた残りで学習し直して、除いた分の誤差を測る(全部の分を集めて返す)
+
+        学習に使ったデータの誤差は、学習が進むほど小さくなるので、それで閾値を決めると、まだ見ていない通常まで「乖離」になりやすい。
+        学習に使わなかった通常の誤差で決めると、「初めて見る通常」の誤差の大きさに合った閾値になる。
+        """
+        order = np.random.default_rng(self.params["seed"]).permutation(len(x))
+        errors = []
+        for part in np.array_split(order, folds):
+            train = np.setdiff1d(order, part)
+            inner = Autoencoder({**self.params, "threshold_cv_folds": 0})
+            inner.fit(x[train])
+            errors.append(inner.reconstruction_error(x[part]))
+        return np.concatenate(errors)
 
     def encode(self, x) -> np.ndarray:
         # 1. 標準化して、圧縮ベクトルを返す
