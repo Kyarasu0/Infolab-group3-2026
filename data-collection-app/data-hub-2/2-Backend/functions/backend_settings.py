@@ -20,3 +20,12 @@ SENSING_DIR = Path(os.environ.get("SENSING_DIR", PROJECT_ROOT.parents[1] / "sens
 
 def collect_enabled() -> bool:
     return os.getenv("COLLECT_AUTOSTART", "0") == "1"
+
+
+# 使うセンサ(collect.py の --sensor)。センサはラズパイにつながっているので、ラズパイごとに起動時に決める(COLLECT_SENSOR=adxl355)
+SENSORS = ("adxl345", "adxl355")
+
+
+def collect_sensor() -> str:
+    """COLLECT_SENSOR の値(小文字にそろえる)。省略すると adxl345(collect.py の既定と同じ)"""
+    return os.getenv("COLLECT_SENSOR", "adxl345").strip().lower() or "adxl345"

@@ -38,7 +38,7 @@ def _wait(path, seconds=5):
 def test_作業開始で計測が始まり_作業終了で止まる(fake):
     assert control.start_collect_by_Kyarasu("kawano") is True
     assert _wait(FAKE.with_name("called_start.txt"))
-    assert FAKE.with_name("called_start.txt").read_text() == "start --name kawano --mac "
+    assert FAKE.with_name("called_start.txt").read_text() == "start --name kawano --mac  --sensor adxl345"   # 林: COLLECT_SENSOR を渡すようにしたため(省略時は adxl345)
     assert control.stop_collect_by_Kyarasu("kawano") is True
     assert _wait(FAKE.with_name("called_stop.txt"))
 

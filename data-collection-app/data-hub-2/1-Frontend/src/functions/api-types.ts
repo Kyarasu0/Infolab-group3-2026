@@ -91,6 +91,7 @@ export interface Session {
   started_at: string;
   ended_at: string | null;
   collect_enabled: boolean;       // false: この PC では計測を動かさない(試し用)
+  sensor: string | null;          // 使うセンサ(adxl345 / adxl355。ラズパイの COLLECT_SENSOR)。計測しないときは null
   before_features: Feature[];     // スタートしたときの写し
   after_features: Feature[];      // 終了後アンケートで入力する項目(順番どおり)
   before_values: AnswerItem[];    // スタートのときに答えた、開始前アンケート

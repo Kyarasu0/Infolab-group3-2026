@@ -31,6 +31,8 @@ def load():
 cmd = sys.argv[1]
 with open(HERE / "calls.txt", "a", encoding="utf-8") as f:
     f.write(cmd + "\n")
+with open(HERE / "args.txt", "a", encoding="utf-8") as f:       # 受け取った引数（--sensor の確認用）
+    f.write(" ".join(sys.argv[1:]) + "\n")
 if cmd == "start":
     st = load()
     if st and alive(st.get("pid")):

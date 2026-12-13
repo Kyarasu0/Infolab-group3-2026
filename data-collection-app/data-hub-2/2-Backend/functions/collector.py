@@ -6,7 +6,8 @@
 COLLECT_AUTOSTART=1 のときだけ動く(センサのない PC では、何もしない。フォームの動作だけ試せる)。
 collect-2 は、collect と同じ5分の窓の計測で、保存先を指定できる。保存先は、フォームごとの ml/data/<フォルダ>/。
 collect.py start は、静止5秒+タイピング30秒の準備(ノイズ設定)をする(約40秒)。その間の合図は、calibration_status から画面に出す。
-環境変数: COLLECT_DIR(collect.py のフォルダ)、COLLECT_COMMAND(起動の命令。既定は python3 collect.py)、COLLECT_MAC(機種名)
+環境変数: COLLECT_DIR(collect.py のフォルダ)、COLLECT_COMMAND(起動の命令。既定は python3 collect.py)、COLLECT_MAC(機種名)、
+COLLECT_SENSOR(使うセンサ。adxl345 / adxl355。既定 adxl345。collect.py start --sensor に渡す)
 """
 import json
 import os
@@ -72,6 +73,10 @@ def _start(session_id: int, collect_name: str, data_dir) -> None:
     pending = _stopping.get(collect_name)
     if pending and pending.is_alive():                        # 止まるのを待ってから、始める
         pending.join(timeout=70)
+    sensor = backend_settings.collect_sensor()
+    if sensor not in backend_settings.SENSORS:                # 間違った値のまま測ると、別のセンサの設定で読んでしまう
+        calibration_status.mark_error(session_id, f"COLLECT_SENSOR の値が違います: {sensor}(adxl345 か adxl355)")
+        return
     try:
         _stop_sensing_app()                                   # センサの取り合いで、どちらのデータも壊れないようにする
         _make_sure_stopped()
@@ -80,7 +85,8 @@ def _start(session_id: int, collect_name: str, data_dir) -> None:
         offset = log_path.stat().st_size if log_path.exists() else 0       # 今回の起動で書かれた分だけを読む
         log = open(log_path, "a", encoding="utf-8")
         process = subprocess.Popen(
-            _command("start", "--name", collect_name, "--mac", os.getenv("COLLECT_MAC", ""), "--data-dir", str(data_dir)), cwd=backend_settings.COLLECT_DIR,
+            _command("start", "--name", collect_name, "--mac", os.getenv("COLLECT_MAC", ""), "--data-dir", str(data_dir),
+                     "--sensor", sensor), cwd=backend_settings.COLLECT_DIR,
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
             env={**os.environ, "PYTHONUNBUFFERED": "1"})         # 合図の行が、すぐログに出るようにする
         _starting[session_id] = process
