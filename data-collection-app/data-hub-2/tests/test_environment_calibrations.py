@@ -86,3 +86,17 @@ def test_準備が終わると_見張りが後始末を1回呼ぶ(tmp_path):
     calibration_status._watch(7001, log, 0, None, called.append)
     assert called == ["ok"]
     calibration_status.forget(7001)
+
+
+def test_基準ができた環境だけ_collectに基準を渡し_準備をやり直すときは渡さない(client, tmp_path):
+    env = _env(client)
+    assert collector._reference_args(env["id"], True) == []                       # まだ、基準が無い
+    for _ in range(5):
+        _add(client, env["id"])
+    assert collector._reference_args(None, True) == []                            # 環境を選ばない
+    assert collector._reference_args(env["id"], False) == []                      # 準備をやり直す(必ず、全部の準備)
+    args = collector._reference_args(env["id"], True)
+    assert args[0] == "--reference" and args[1].endswith("environment_reference.json")
+    import json
+    reference = json.loads(open(args[1], encoding="utf-8").read())
+    assert reference["threshold_g"] == 0.16 and reference["based_on"] == 5 and reference["gravity"] == [0.49, 0.01, 0.93]

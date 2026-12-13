@@ -10,7 +10,7 @@ collect.py start は、計測を始める前に「静止5秒」と「普段ど�
   typing_soon まもなく30秒のタイピング(3秒前)
   typing      30秒、普段どおりに打つ
   analyzing   打ち終わり。基準を計算している
-  ok          準備ができた(events: 基準に使った打鍵の数)
+  ok          準備ができた(events: 基準に使った打鍵の数。環境の基準を使ったときは、events は無く、warning に、そのことを書く)
   low         打鍵が少なく、ノイズ除去の一部が使えない。やり直しをすすめる
   error       計測を始められなかった
 状態は、作業(session)の番号ごとに、メモリに持つ(サーバーを止めると消える)。
@@ -66,6 +66,11 @@ def apply_line(key: int, line: str) -> Optional[str]:
         _set(key, "quiet")
     elif "ノイズが大きめ" in line:
         _set(key, _status.get(key, {}).get("phase", "quiet"), warning="静止時の揺れが大きめでした。机が揺れていないか確かめてください")
+    elif "環境の基準と違います" in line:               # 基準に近くなかった: 従来どおり、タイピングの準備をする(理由を、最後まで出す)
+        reason = line.split("環境の基準と違います（", 1)[-1].split("）。今回", 1)[0].strip()
+        _set(key, _status.get(key, {}).get("phase", "quiet"), warning=f"環境の基準と違ったため、30秒のタイピングで基準を取り直しました({reason})")
+    elif "環境の基準を使います" in line:               # 基準に近かった: 30秒のタイピングを省いた
+        _set(key, "ok", events=None, warning="環境の基準を使いました(30秒のタイピングは省きました)")
     elif "続けて、ノイズ除去の基準" in line:
         _set(key, "typing_soon")
     elif "打ってください" in line and "▶" in line:
