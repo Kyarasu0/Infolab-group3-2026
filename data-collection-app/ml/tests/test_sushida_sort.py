@@ -96,3 +96,15 @@ def test_仕分けのフォルダが無ければ_理由を残し_通常が少な
     sort_records(hub, windows, normal_max=1)
     result = evaluate_leave_one_out(load_folder_samples(windows, KEYS), load_detection_scenario("ae-only"))
     assert all(f["status"] == "skipped" and "最低" in f["reason"] for f in result["folds"]) and result["units"] == []
+
+
+def test_通常と異常の間の点数は_使わず_除外した記録の番号が分かる(tmp_path):
+    hub, windows = _make_data(tmp_path, [6], shifted={2, 5})                             # 2・5番は、疲労5
+    _add_events(windows)
+    kept = sort_records(hub, windows, normal_max=1, abnormal_min=5)                      # 5以上が異常 → 2・5番は異常
+    assert kept["abnormal_ids"] == [2, 5] and kept["excluded_ids"] == []
+    report = sort_records(hub, windows, normal_max=1, abnormal_min=6)                    # 1より大きく6未満(=5)は、どちらでもない
+    assert report["normal_ids"] == [1, 3, 4, 6] and report["abnormal_ids"] == [] and report["excluded_ids"] == [2, 5]
+    assert not (windows / "abnormal").exists()
+    assert len(list(csv.DictReader(open(windows / "normal" / "tester" / "2026-12-13" / "windows.csv", encoding="utf-8")))) == 4
+    assert sort_records(hub, windows, normal_max=1)["excluded_ids"] == []                # 指定しなければ、従来どおり(除外なし)
