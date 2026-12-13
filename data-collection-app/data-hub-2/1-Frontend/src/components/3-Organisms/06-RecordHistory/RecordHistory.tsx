@@ -8,8 +8,6 @@ import { formatUser } from "@/functions/user";
 import { Card } from "../../1-Atoms/02-Card/Card";
 import styles from "./RecordHistory.module.css";
 
-const SHOW_MAX = 10;     // 一覧に出す件数(新しい順)
-
 function InputSelect({ label, value, onChange }: { label: string; value: InputFilter; onChange: (value: InputFilter) => void }) {
   return (
     <label className={styles.filter}>{label}
@@ -22,7 +20,7 @@ function InputSelect({ label, value, onChange }: { label: string; value: InputFi
   );
 }
 
-// records は、新しい順に、多めに(最大100件)渡す。total は、フォームの記録の総数
+// records は、新しい順に、全部渡す(一覧は、高さを超えたら、スクロールで見る)。total は、フォームの記録の総数
 export function RecordHistory({ records, total }: { records: AnswerRecord[]; total: number }) {
   const [filter, setFilter] = useState<RecordFilter>(NO_FILTER);
   const users = [...new Map(records.map((record) => [record.user_id, formatUser(record.user_id, record.user_display_name)]))];
@@ -33,7 +31,7 @@ export function RecordHistory({ records, total }: { records: AnswerRecord[]; tot
     <Card>
       <h3 className={styles.title}>
         これまでの記録
-        <span className={styles.count}> {filtering ? `${total}件中 ${shown.length}件が該当` : `${total}件`}{shown.length > SHOW_MAX && `(直近${SHOW_MAX}件を表示)`}</span>
+        <span className={styles.count}> {filtering ? `${total}件中 ${shown.length}件が該当` : `${total}件`}</span>
       </h3>
       {records.length > 0 && (
         <div className={styles.filters}>
@@ -49,7 +47,7 @@ export function RecordHistory({ records, total }: { records: AnswerRecord[]; tot
       )}
       {shown.length === 0 ? <p className={styles.empty}>{records.length === 0 ? "まだ記録がありません。" : "該当する記録がありません。"}</p> : (
         <ul className={styles.list}>
-          {shown.slice(0, SHOW_MAX).map((record) => (
+          {shown.map((record) => (
             <li key={record.id} className={styles.item}>
               <div className={styles.head}>{formatDateTime(record.started_at)}({formatDuration(record.duration_sec)})<span className={styles.user}> {formatUser(record.user_id, record.user_display_name)}</span></div>
               <div className={styles.values}>{record.values.map(formatAnswer).join(" / ")}</div>
