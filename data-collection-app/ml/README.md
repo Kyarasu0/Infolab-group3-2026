@@ -63,7 +63,7 @@ AEで圧縮した潜在ベクトルをSVMに入れ、その後サブタイプを
 - features に `fatigue_point`・`stress_point` を書くと、答えを入力の列に足す(予測のときも答えが要るので、検知モードには選べない)。以前の設定 `answers_as_svm_input` は、なくした
 - `[input | ...][output | ...]` は省略できる(省略したモデルは検査しない)
 - `## データ`: `データセット`・`高いとみなす点`・`特徴量`(列の名前)。どれも省略できる(省略すると、いつもの DB と、`process_settings.json` の値)。`データセット` は `ml/data/` からの相対パスで、`.db` ファイル(例: `data-version1/ml_kyarasu.db`)か、フォルダ(例: `data-version1`。中の .db をまとめて読む。作業の番号は、ユーザーごとに決まる大きな番号にして重ならないようにする)。元のファイルは書き換えない。`data/` の外や、無いファイルはエラー
-- `## 評価`: `計画` に、評価計画の名前(`experiments/evaluation_plans/` のJSON。`kfold-5`・`kfold-10`)を書く。選べるのは、**k分割交差検証**のものだけ(`holdout-30` や、無い名前はエラー)。省略すると、`process_settings.json` の `evaluation_plan`(`kfold-5`)。作業(連続作業)の数が k に足りなければ、k を小さくして分ける
+- `## 評価`: `計画` に、評価計画の名前(`experiments/evaluation_plans/` のJSON。`kfold-3`・`kfold-5`・`kfold-10`)を書く。選べるのは、**k分割交差検証**のものだけ(`holdout-30` や、無い名前はエラー)。省略すると、`process_settings.json` の `evaluation_plan`(`kfold-5`)。作業(連続作業)の数が k に足りなければ、k を小さくして分ける
 - 画面の「データと評価」に、使うデータ(データセット・高いとみなす点・特徴量)、評価方法(k・層化・乱数の種)、分割ごとの学習と評価の件数(評価の中の通常と異常、異常の状態ごと)が出る。件数は、いまの学習データを、計画の分け方で分けて数える(`GET /api/scenarios/{name}/evaluation`。学習はしない)
 - `## 前処理`: `関数` に、使う前処理関数の名前(`preprocessing/` のファイル名。カンマ区切り)か、`なし` を書く。省略すると、使わない(レポートに「なし」と残る)。`preprocessing/`(`models/` と並ぶ、前処理関数の置き場)は、まだ無いので、いまは `なし` だけ書ける。無い関数の名前はエラー
 - `<- 入力`(古い書き方。`[input | features: ...]` と一緒には書けない。コード上は input): `raw` / `latent` / `decoded` / `residual` / `latent_and_residual`(AE以外は、AEより後ろの段でのみ使える)

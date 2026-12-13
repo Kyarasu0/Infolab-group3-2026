@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from functions import backend_settings, evaluation_info_service, prediction_service, training_service
+from experiments.recorder.evaluation_plan import load_plan
 from scenarios.scenario_loader import list_scenario_names, load_scenario, validate_scenario
 from scenarios.scenario_markdown_parser import parse_scenario_markdown
 from tests.synthetic_data import make_training_data
@@ -47,7 +48,8 @@ def test_評価の書き方がおかしいと_日本語のエラーになる(bad
 
 def test_全シナリオが_k分割交差検証の計画を明記している():
     for name in list_scenario_names():
-        assert load_scenario(name)["evaluation_plan"] == "kfold-5"
+        plan = load_scenario(name)["evaluation_plan"]
+        assert plan.startswith("kfold-") and load_plan(plan)["method"] == "kfold"           # 06-ae-only は、データが少ないので kfold-3
 
 
 def test_計画は_存在する_k分割交差検証のものだけ選べる():

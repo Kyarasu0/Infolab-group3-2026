@@ -5,5 +5,6 @@
   "batch_size": 32,
   "learning_rate": 0.001,
   "anomaly_percentile": 95,
-  "seed": 0
+  "seed": 0,
+  "threshold_cv_folds": 0
 }

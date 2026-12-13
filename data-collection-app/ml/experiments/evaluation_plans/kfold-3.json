@@ -1,0 +1,7 @@
+{
+  "description": "3分割の交差検証(ラベルで層化)。データが少ないときに使う",
+  "method": "kfold",
+  "k": 3,
+  "stratified": true,
+  "seed": 0
+}
