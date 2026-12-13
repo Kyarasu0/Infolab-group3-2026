@@ -5,15 +5,18 @@
 
 | シナリオ | モデル | 1つの判定の単位 |
 |---|---|---|
-| `ae-only` | AE | 寿司打の1記録 |
+| `ae-only` | AE | 寿司打の1記録(仕分けたフォルダ `normal/` `abnormal/` から読む。評価は、通常を1件ずつ外す `leave-one-out`) |
 | `lstm-only` | LSTM AE | 同じ作業のまとまりの中の、続いた3記録(`系列の長さ`) |
 
 - 「## データ」の「系列の長さ」「続きとみなす間隔(分)」は、LSTM 用です(記録と記録の間が、この分以内なら、同じまとまり)
 - 異常は、終了後アンケートの疲労かストレスが「高いとみなす点」以上の記録(LSTM は、並びの中に1つでもあれば異常)
-- 評価は「まとまり抜き」です。1つのまとまりを評価用に取り分け、残りのまとまりの通常だけで学習して、取り分けたまとまりを判定します
+- `ae-only`: 通常の1件を取り分け、残りの通常だけで学習して、取り分けた通常と、異常の全部を判定する(通常の件数ぶん繰り返す)。異常は、閾値の何倍かの平均で判定します
+- `lstm-only`(いまは保留): 評価は「まとまり抜き」です。1つのまとまりを評価用に取り分け、残りのまとまりの通常だけで学習して、取り分けたまとまりを判定します
+
+仕分け(先に1度。新しい記録が増えたら、もう一度): `tools/sort_sushida.py`(疲労・ストレスが両方1の記録を `normal/`、それ以外を `abnormal/` にコピー)
 
 動かし方(`ml/` で):
 
 ```bash
-.venv/bin/python tools/run_detection.py --hub-db <data-hub-2.db> --dataset-dir <ml/data/sushida-version1> [--scenario ae-only] [--scenario lstm-only]
+.venv/bin/python tools/run_detection.py --dataset-dir data/sushida-version1 --scenario ae-only          # lstm-only は --hub-db <data-hub-2.db> も要る
 ```
