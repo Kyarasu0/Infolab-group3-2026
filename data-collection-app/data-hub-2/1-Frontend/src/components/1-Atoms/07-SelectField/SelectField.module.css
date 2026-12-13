@@ -1,0 +1,53 @@
+.wrap {
+    /* 配置 */
+    position: relative;
+    display: inline-block;
+}
+
+.select {
+    /* 配置 */
+    width: 100%;
+    min-width: 120px;
+    padding: 10px 32px 10px 10px;
+
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-text);
+
+    /* 見た目 */
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    appearance: none;
+
+    /* 文字設定 */
+    font: inherit;
+
+    /* 操作 */
+    cursor: pointer;
+}
+
+.select:focus-visible {
+    /* 見た目 */
+    border-color: var(--color-main);
+    outline: none;
+}
+
+/* 右端の矢印(▼) */
+.wrap::after {
+    /* 配置 */
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    width: 7px;
+    height: 7px;
+    margin-top: -6px;
+
+    /* 見た目 */
+    border-right: 2px solid var(--color-sub);
+    border-bottom: 2px solid var(--color-sub);
+    transform: rotate(45deg);
+
+    /* 操作 */
+    pointer-events: none;
+}

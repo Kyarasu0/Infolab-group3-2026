@@ -26,16 +26,16 @@
 .filter {
     /* 配置 */
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: var(--space-1);
-
-    /* 文字設定 */
-    font-size: var(--font-size-sm);
 }
 
-.select {
+.filterLabel {
+    /* 色 */
+    color: var(--color-sub);
+
     /* 文字設定 */
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-xs);
 }
 
 .list {

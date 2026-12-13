@@ -1,23 +1,19 @@
 // これまでの記録: フォームごとの記録(日時・作業の長さ・各項目の答え)。総数(total)と、利用者・疲労の入力・ストレスの入力での絞り込みつき
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { AnswerRecord } from "@/functions/api-types";
 import { formatAnswer, formatDateTime, formatDuration } from "@/functions/format";
 import { type InputFilter, type RecordFilter, NO_FILTER, filterRecords, isFiltering } from "@/functions/record-filter";
 import { formatUser } from "@/functions/user";
 import { Card } from "../../1-Atoms/02-Card/Card";
+import { SelectField } from "../../1-Atoms/07-SelectField/SelectField";
 import styles from "./RecordHistory.module.css";
 
-function InputSelect({ label, value, onChange }: { label: string; value: InputFilter; onChange: (value: InputFilter) => void }) {
-  return (
-    <label className={styles.filter}>{label}
-      <select className={styles.select} value={value} onChange={(event) => onChange(event.target.value as InputFilter)}>
-        <option value="all">すべて</option>
-        <option value="yes">入力あり</option>
-        <option value="no">入力なし</option>
-      </select>
-    </label>
-  );
+const INPUT_OPTIONS = [{ value: "all", label: "すべて" }, { value: "yes", label: "入力あり" }, { value: "no", label: "入力なし" }];
+
+// 項目名を上に、プルダウンを下に置く
+function Filter({ label, children }: { label: string; children: ReactNode }) {
+  return <label className={styles.filter}><span className={styles.filterLabel}>{label}</span>{children}</label>;
 }
 
 // records は、新しい順に、全部渡す(一覧は、高さを超えたら、スクロールで見る)。total は、フォームの記録の総数
@@ -35,14 +31,16 @@ export function RecordHistory({ records, total }: { records: AnswerRecord[]; tot
       </h3>
       {records.length > 0 && (
         <div className={styles.filters}>
-          <label className={styles.filter}>利用者
-            <select className={styles.select} value={filter.userId} onChange={(event) => setFilter({ ...filter, userId: event.target.value })}>
-              <option value="">全員</option>
-              {users.map(([userId, name]) => <option key={userId} value={userId}>{name}</option>)}
-            </select>
-          </label>
-          <InputSelect label="疲労" value={filter.fatigue} onChange={(fatigue) => setFilter({ ...filter, fatigue })} />
-          <InputSelect label="ストレス" value={filter.stress} onChange={(stress) => setFilter({ ...filter, stress })} />
+          <Filter label="利用者">
+            <SelectField value={filter.userId} onChange={(userId) => setFilter({ ...filter, userId })}
+              options={[{ value: "", label: "全員" }, ...users.map(([userId, name]) => ({ value: userId, label: name }))]} />
+          </Filter>
+          <Filter label="疲労">
+            <SelectField value={filter.fatigue} onChange={(fatigue) => setFilter({ ...filter, fatigue: fatigue as InputFilter })} options={INPUT_OPTIONS} />
+          </Filter>
+          <Filter label="ストレス">
+            <SelectField value={filter.stress} onChange={(stress) => setFilter({ ...filter, stress: stress as InputFilter })} options={INPUT_OPTIONS} />
+          </Filter>
         </div>
       )}
       {shown.length === 0 ? <p className={styles.empty}>{records.length === 0 ? "まだ記録がありません。" : "該当する記録がありません。"}</p> : (
