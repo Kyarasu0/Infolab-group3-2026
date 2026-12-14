@@ -67,6 +67,38 @@
     font-weight: normal;
 }
 
+.rate {
+    /* 配置 */
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+
+    /* 色 */
+    background: var(--color-soft);
+
+    /* 見た目 */
+    border-radius: var(--radius-control);
+}
+
+.rateValue {
+    /* 色 */
+    color: var(--color-main);
+
+    /* 文字設定 */
+    font-size: var(--font-size-xl);
+    font-weight: bold;
+}
+
+.rateLabel {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-xs);
+}
+
 .warn {
     /* 色 */
     background: var(--color-warn-soft);
