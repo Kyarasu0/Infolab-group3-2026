@@ -22,6 +22,9 @@ function formatDiff(count: number, answer: number): string {
   return `${diff >= 0 ? "+" : ""}${diff}${percent}`;
 }
 
+// 正答率 = 残した分 ÷ 答えの打鍵数(%)。答えが0回のときは出せない。1打ごとの正誤ではなく、数の比
+const formatRate = (kept: number, answer: number): string => `${Math.round((kept / answer) * 100)}%`;
+
 function CountRow({ label, count, answer, note }: { label: string; count: number; answer: number | null; note?: string }) {
   return (
     <tr>
@@ -50,6 +53,12 @@ export function DetectionModal({ record, onClose }: { record: AnswerRecord; onCl
           <IconButton icon="close" label="閉じる" onClick={onClose} />
         </div>
         <p className={styles.sub}>{formatDateTime(record.started_at)} {formatUser(record.user_id, record.user_display_name)}</p>
+        {answer !== null && answer > 0 && sensor?.available && (
+          <div className={styles.rate}>
+            <span className={styles.rateValue}>{formatRate(sensor.kept ?? 0, answer)}</span>
+            <span className={styles.rateLabel}>正答率(残した分 {sensor.kept}回 ÷ 答え {answer}回。1打ごとの正誤ではなく、数の比)</span>
+          </div>
+        )}
         {error && <p className={styles.warn}>{error}</p>}
         {!detection && !error && <p className={styles.sub}>読み込み中…</p>}
         {detection && (
