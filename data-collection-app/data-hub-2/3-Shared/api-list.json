@@ -34,6 +34,7 @@
     {"name": "post_session_end", "method": "POST", "path": "/api/sessions/{session_id}/end", "handler_file": "post-session-end.py", "description": "「作業終わり」: 計測を止める。終了後アンケートがあれば入力待ち(answering)に、なければ、記録して終わり(done)にする"},
     {"name": "post_session_cancel", "method": "POST", "path": "/api/sessions/{session_id}/cancel", "handler_file": "post-session-cancel.py", "description": "作業を中止する(計測を止めて、記録しない)"},
     {"name": "post_answer", "method": "POST", "path": "/api/sessions/{session_id}/answers", "handler_file": "post-answer.py", "status_code": 201, "description": "作業終わりのあと、終了後アンケートの答えを記録する(開始前アンケートの答えと合わせて、1つの記録になる)"},
-    {"name": "get_answers", "method": "GET", "path": "/api/forms/{form_id}/answers", "handler_file": "get-answers.py", "description": "フォームの記録(作業の時刻と、開始前・終了後の答え)を、新しい順に返す(limit で件数を指定)"}
+    {"name": "get_answers", "method": "GET", "path": "/api/forms/{form_id}/answers", "handler_file": "get-answers.py", "description": "フォームの記録(作業の時刻と、開始前・終了後の答え)を、新しい順に返す(limit で件数を指定)"},
+    {"name": "get_detection", "method": "GET", "path": "/api/sessions/{session_id}/detection", "handler_file": "get-detection.py", "description": "記録の打鍵の検出数(答えの打鍵数と、計測が検出した打鍵数: 残した数・弾いた数・弾いた理由ごと)を返す"}
   ]
 }

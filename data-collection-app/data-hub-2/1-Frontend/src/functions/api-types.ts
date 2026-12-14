@@ -167,3 +167,10 @@ export interface AnswerRecord {
   answered_at: string;
   values: AnswerItem[];           // 開始前 → 終了後の順
 }
+
+// 記録の打鍵の検出数。answer は答え(寿司打など)、sensor は計測。計測のデータが無いとき available は false
+export interface Detection {
+  session_id: number;
+  answer: { items: { name: string; value: number; unit: string }[]; total: number | null };
+  sensor: { available: boolean; kept: number | null; removed: number | null; total: number | null; removed_by: Record<string, number> };
+}

@@ -164,6 +164,14 @@ def _row_to_record(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     }
 
 
+def get_record(conn: sqlite3.Connection, session_id: int) -> dict:
+    """記録(答えまで終えた作業)1件。まだ答え終えていない・無い作業は NotFound"""
+    row = conn.execute("SELECT * FROM sessions WHERE id = ? AND status = 'done'", (session_id,)).fetchone()
+    if row is None:
+        raise NotFound(f"記録が見つかりません: {session_id}")
+    return _row_to_record(conn, row)
+
+
 def list_records(conn: sqlite3.Connection, form_id: int, limit: int) -> list:
     """フォームの記録(答えまで終えた作業)を、新しい順に返す"""
     form_service.get_form(conn, form_id)                           # 無ければ NotFound
