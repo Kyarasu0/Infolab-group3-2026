@@ -1,9 +1,9 @@
-// アイコンのボタン: ペン(編集)・プラス・ゴミ箱・上・下・戻る・閉じる(インラインSVG)
+// アイコンのボタン: ペン(編集)・プラス・ゴミ箱・上・下・戻る・閉じる・目(詳しく見る)(インラインSVG)
 import type { ButtonHTMLAttributes } from "react";
 
 import styles from "./IconButton.module.css";
 
-export type IconName = "pen" | "plus" | "trash" | "up" | "down" | "back" | "close";
+export type IconName = "pen" | "plus" | "trash" | "up" | "down" | "back" | "close" | "eye";
 
 // 24 × 24 の線のパス
 const PATHS: Record<IconName, string> = {
@@ -14,6 +14,7 @@ const PATHS: Record<IconName, string> = {
   down: "M6 9l6 6 6-6",
   back: "M15 5l-7 7 7 7",
   close: "M6 6l12 12 M18 6L6 18",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
 };
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

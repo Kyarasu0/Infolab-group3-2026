@@ -1,0 +1,138 @@
+.backdrop {
+    /* 配置 */
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+    z-index: 100;
+
+    /* 色 */
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.dialog {
+    /* 配置 */
+    width: 100%;
+    max-width: 480px;
+    max-height: 90vh;
+    padding: var(--space-4);
+
+    /* 色 */
+    background: var(--color-card);
+    color: var(--color-text);
+
+    /* 見た目 */
+    border-radius: var(--radius-card);
+    overflow-y: auto;
+}
+
+.header {
+    /* 配置 */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.title {
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+}
+
+.subtitle {
+    /* 配置 */
+    margin: var(--space-4) 0 var(--space-1);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.sub,
+.note {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}
+
+.note {
+    /* 配置 */
+    display: block;
+
+    /* 文字設定 */
+    font-size: var(--font-size-xs);
+    font-weight: normal;
+}
+
+.warn {
+    /* 色 */
+    background: var(--color-warn-soft);
+    color: var(--color-warn);
+
+    /* 配置 */
+    padding: var(--space-2);
+
+    /* 見た目 */
+    border-radius: var(--radius-control);
+}
+
+.table {
+    /* 配置 */
+    width: 100%;
+    margin-top: var(--space-3);
+
+    /* 見た目 */
+    border-collapse: collapse;
+}
+
+.table tr {
+    /* 見た目 */
+    border-bottom: 1px solid var(--color-line);
+}
+
+.label {
+    /* 配置 */
+    padding: var(--space-2) 0;
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+    text-align: left;
+}
+
+.count {
+    /* 配置 */
+    padding: var(--space-2);
+
+    /* 文字設定 */
+    font-size: var(--font-size-lg);
+    font-weight: bold;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.diff {
+    /* 色 */
+    color: var(--color-sub);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.answerRow {
+    /* 色 */
+    background: var(--color-soft);
+}
+
+.reasons {
+    /* 配置 */
+    margin: 0;
+    padding-left: var(--space-5);
+
+    /* 文字設定 */
+    font-size: var(--font-size-sm);
+}

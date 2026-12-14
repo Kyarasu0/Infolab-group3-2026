@@ -7,7 +7,7 @@
 
 import apiList from "@shared/api-list.json";
 import type {
-  AnswerRecord, AnswerValues, Calibration, Environment, EnvironmentCalibrationRecord, EnvironmentInput, EnvironmentUpdateInput, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
+  AnswerRecord, AnswerValues, Calibration, Detection, Environment, EnvironmentCalibrationRecord, EnvironmentInput, EnvironmentUpdateInput, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
 } from "@/functions/api-types";
 
 // APIの名前から、一覧の項目(メソッドとパス)を探す(なければ例外)
@@ -84,3 +84,4 @@ export const endSession = (sessionId: number) => callApi<Session>("post_session_
 export const cancelSession = (sessionId: number) => callApi("post_session_cancel", { session_id: sessionId });
 export const submitAnswer = (sessionId: number, values: AnswerValues) => callApi("post_answer", { session_id: sessionId }, { values });
 export const fetchAnswers = (formId: number, limit = 10) => callApi<AnswerRecord[]>("get_answers", { form_id: formId }, undefined, { limit });
+export const fetchDetection = (sessionId: number) => callApi<Detection>("get_detection", { session_id: sessionId });
