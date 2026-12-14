@@ -69,6 +69,8 @@ def apply_line(key: int, line: str) -> Optional[str]:
     elif "環境の基準と違います" in line:               # 基準に近くなかった: 従来どおり、タイピングの準備をする(理由を、最後まで出す)
         reason = line.split("環境の基準と違います（", 1)[-1].split("）。今回", 1)[0].strip()
         _set(key, _status.get(key, {}).get("phase", "quiet"), warning=f"環境の基準と違ったため、30秒のタイピングで基準を取り直しました({reason})")
+    elif "前の版の数え方" in line:                     # 基準が前の版(0.3)の数え方で作られていた: 使わずに、タイピングの準備をする
+        _set(key, _status.get(key, {}).get("phase", "quiet"), warning="環境の基準が前の版の数え方で作られていたため、30秒のタイピングで基準を取り直しました")
     elif "環境の基準を使います" in line:               # 基準に近かった: 30秒のタイピングを省いた
         _set(key, "ok", events=None, warning="環境の基準を使いました(30秒のタイピングは省きました)")
     elif "続けて、ノイズ除去の基準" in line:

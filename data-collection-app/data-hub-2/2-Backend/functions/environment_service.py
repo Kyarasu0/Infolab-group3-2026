@@ -16,7 +16,8 @@ from functions.errors import Conflict, Invalid, NotFound
 NAME_MAX, NOTE_MAX = 40, 1000
 REQUIRED = 5                                       # 基準に使う、準備の回数(使えるものの直近)
 NOISE_LIMIT_MG = {"adxl345": 45, "adxl355": 8}     # 静止時ノイズが、これより大きい準備は、基準に使わない(collect.py の警告と同じ)
-REFERENCE_FIELDS = ("threshold_g", "noise_mg", "floor_ref_g", "effective_rate_hz", "amp_max_g", "centroid_lo_hz", "centroid_hi_hz", "peak_median_g")
+DETECT_VERSION = "0.4"                             # collect-2 の打鍵の数え方の版(collect.py の DETECT_VERSION と同じ)。この版の準備だけを基準に使う
+REFERENCE_FIELDS = ("threshold_g", "noise_threshold_g", "noise_mg", "floor_ref_g", "effective_rate_hz", "amp_max_g", "centroid_lo_hz", "centroid_hi_hz", "peak_median_g")
 
 
 def _row_to_environment(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
@@ -86,8 +87,10 @@ def update_environment(conn: sqlite3.Connection, environment_id: int, name, sens
 # 計測の準備(静止+タイピング)の結果と、基準
 # ---------------------------------------------------------------------------
 def _is_usable(calibration: dict, sensor: str) -> bool:
-    """基準に使える準備か: タイピングの基準が取れていて(打鍵が足りている)、静止時ノイズが大きすぎず、FIFO の溢れが無い"""
-    return (calibration.get("amp_max_g") is not None and calibration.get("centroid_lo_hz") is not None
+    """基準に使える準備か: 今の版の数え方で準備していて、タイピングの基準が取れていて(打鍵が足りている)、静止時ノイズが大きすぎず、FIFO の溢れが無い
+    (前の版 0.3 の準備は、閾値が静止時のノイズだけで決まっていて、ADXL355 では低すぎるため、基準に使わない。記録には残る)"""
+    return (str(calibration.get("detect_version", "")) == DETECT_VERSION
+            and calibration.get("amp_max_g") is not None and calibration.get("centroid_lo_hz") is not None
             and calibration.get("noise_mg", math.inf) <= NOISE_LIMIT_MG.get(sensor, 45) and not calibration.get("fifo_overflow"))
 
 
@@ -105,7 +108,8 @@ def _calibration_row(row: sqlite3.Row) -> dict:
     values = json.loads(row["values_json"])
     return {"id": row["id"], "environment_id": row["environment_id"], "session_id": row["session_id"], "measured_at": row["measured_at"], "usable": bool(row["usable"]),
             "threshold_mg": round(values["threshold_g"] * 1000, 1), "noise_mg": round(values["noise_mg"], 1), "ref_events": values.get("ref_events"),
-            "amp_max_g": values.get("amp_max_g"), "centroid_lo_hz": values.get("centroid_lo_hz"), "centroid_hi_hz": values.get("centroid_hi_hz")}
+            "amp_max_g": values.get("amp_max_g"), "centroid_lo_hz": values.get("centroid_lo_hz"), "centroid_hi_hz": values.get("centroid_hi_hz"),
+            "detect_version": values.get("detect_version") or "0.3"}
 
 
 def list_calibrations(conn: sqlite3.Connection, environment_id: int, limit: int = 20) -> list:
@@ -124,7 +128,7 @@ def _reference(conn: sqlite3.Connection, environment_id: int) -> Optional[dict]:
     values = [json.loads(row["values_json"]) for row in rows]
     reference = {field: statistics.median(value[field] for value in values) for field in REFERENCE_FIELDS}
     gravity = [statistics.median(value["gravity"][axis] for value in values) for axis in range(3)]
-    reference.update(gravity=gravity, gravity_g=math.sqrt(sum(component ** 2 for component in gravity)), based_on=len(values))
+    reference.update(gravity=gravity, gravity_g=math.sqrt(sum(component ** 2 for component in gravity)), based_on=len(values), detect_version=DETECT_VERSION)
     return reference
 
 

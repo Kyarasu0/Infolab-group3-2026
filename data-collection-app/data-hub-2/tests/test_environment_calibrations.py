@@ -7,7 +7,7 @@ from tests.test_sessions import _start, setup  # noqa: F401  (setup は、フィ
 def _calibration(threshold_g=0.16, noise_mg=33.0, amp_max_g=0.8, **extra) -> dict:
     return {"threshold_g": threshold_g, "noise_mg": noise_mg, "floor_ref_g": 0.02, "gravity": [0.49, 0.01, 0.93], "gravity_g": 1.05,
             "effective_rate_hz": 1600.0, "fifo_overflow": 0, "ref_events": 50, "amp_max_g": amp_max_g, "centroid_lo_hz": 140.0,
-            "centroid_hi_hz": 250.0, "peak_median_g": 0.3, **extra}
+            "centroid_hi_hz": 250.0, "peak_median_g": 0.3, "noise_threshold_g": 0.15, "detect_version": "0.4", **extra}
 
 
 def _env(client, name="研究室の机", **extra) -> dict:
@@ -43,6 +43,20 @@ def test_基準に使えない準備は_数えない_記録には残る(client):
     records = client.get(f"/api/environments/{env['id']}/calibrations").json()
     assert [r["usable"] for r in records] == [True, False, False, False]        # 新しい順
     assert client.get("/api/environments").json()[0]["calibration"]["usable_count"] == 1
+
+
+def test_前の版の数え方の準備は_基準に使わない_記録には残る(client):
+    env = _env(client)
+    for _ in range(5):
+        _add(client, env["id"], detect_version=None)                            # 0.3 の準備(detect_version が無い)
+    calibration = client.get("/api/environments").json()[0]["calibration"]
+    assert calibration["usable_count"] == 0 and calibration["reference"] is None
+    records = client.get(f"/api/environments/{env['id']}/calibrations").json()
+    assert len(records) == 5 and {r["detect_version"] for r in records} == {"0.3"}
+    for _ in range(5):
+        _add(client, env["id"])                                                 # 0.4 の準備が5回たまると、基準ができる
+    reference = client.get("/api/environments").json()[0]["calibration"]["reference"]
+    assert reference["detect_version"] == "0.4" and reference["noise_threshold_g"] == 0.15
 
 
 def test_基準を使った計測は_準備の結果として残さない(client):
