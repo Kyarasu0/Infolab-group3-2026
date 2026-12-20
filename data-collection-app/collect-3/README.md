@@ -13,7 +13,7 @@
 - ADXL355 は、ノイズが小さい（約0.7 mg）ため、collect-2 では閾値が約2 mg に決まり、速い打鍵を取りこぼしていた（12/13 のデータで 54%）。collect-3 では 98%。
 - **collect-2 と collect-3 は、同時に動かさない**（どちらもセンサを読む。状態ファイルが別なので、お互いが動いていることに気づかない）。
 - `adxl355.py` も入れてある（ADXL355 を使うとき必要）。
-- data-hub-2 から使うときは、`COLLECT_DIR` に collect-3 のフォルダを指定する（例：`COLLECT_DIR=$PWD/data-collection-app/collect-3 COLLECT_SENSOR=adxl355 COLLECT_AUTOSTART=1 data-collection-app/start.sh pi`）。data-hub-2 の環境の基準はまだ前の版のままなので、collect-3 では毎回30秒のタイピングの準備になる。
+- data-hub-2 は、既定で collect-3 を動かす（例：`COLLECT_SENSOR=adxl355 data-collection-app/start.sh pi`。collect-2 に戻すときは `COLLECT_DIR=$PWD/data-collection-app/collect-2`）。data-hub-2 の環境の基準はまだ前の版のままなので、collect-3 では毎回30秒のタイピングの準備になる。
 
 以下は collect-2 の説明（使い方は同じ。`collect-2/` を `collect-3/` に読み替える）。
 

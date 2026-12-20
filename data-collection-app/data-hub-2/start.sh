@@ -7,9 +7,9 @@
 # 止めるときは Ctrl+C(バックエンドと画面の両方が止まる。どちらかが止まったときも、もう片方を止める)
 #
 # 環境変数:
-#   COLLECT_AUTOSTART=1      スタート・作業終わりで、collect-2 の計測を動かす(センサのあるラズパイ。省略すると、計測なしで、フォームだけ試せる)
+#   COLLECT_AUTOSTART=1      スタート・作業終わりで、collect-3 の計測を動かす(センサのあるラズパイ。省略すると、計測なしで、フォームだけ試せる)
 #   COLLECT_MAC              MacBook の機種名(例: "MacBook Air M2 13インチ")。計測の記録に残る(省略してよい)
-#   COLLECT_DIR              collect-2 のフォルダ(既定: data-collection-app/collect-2)
+#   COLLECT_DIR              collect-3 のフォルダ(既定: data-collection-app/collect-3)
 #   DATA_HUB2_BACKEND_PORT   バックエンドのポート(既定 8010。data-hub は 8000、ml は 8001・8002)
 #   DATA_HUB2_FRONTEND_PORT  画面のポート(既定 5180)
 #   DATA_HUB2_DB             データベースの場所(既定: data-hub-2/data/data-hub-2.db)
@@ -47,15 +47,19 @@ BACKEND_PID=$!
 FRONTEND_PID=""
 trap 'kill $BACKEND_PID $FRONTEND_PID 2>/dev/null || true' EXIT
 trap 'exit 143' INT TERM            # 止められたら、EXIT の後片付け(両方を止める)をしてから終わる
-[[ "${COLLECT_AUTOSTART:-0}" == "1" ]] && echo "[start] 計測(collect-2)を動かします" || echo "[start] 計測は動かしません(試し用。センサのある PC では COLLECT_AUTOSTART=1)"
+[[ "${COLLECT_AUTOSTART:-0}" == "1" ]] && echo "[start] 計測(collect-3)を動かします" || echo "[start] 計測は動かしません(試し用。センサのある PC では COLLECT_AUTOSTART=1)"
 
 # 3. 画面(Vite)を裏で起動し、どちらかが止まるまで待つ
 #    (以前は画面を前で動かしていたので、この start.sh が止められても、画面だけが残ることがあった)
 cd 1-Frontend
 DATA_HUB2_BACKEND_PORT="$BACKEND_PORT" ./node_modules/.bin/vite --host "$HOST" --port "$FRONTEND_PORT" --strictPort &
 FRONTEND_PID=$!
+#    (wait -n は Mac の bash 3.2 に無いので、どちらかが止まるまで、1秒ごとに確かめる)
+while kill -0 "$BACKEND_PID" 2>/dev/null && kill -0 "$FRONTEND_PID" 2>/dev/null; do
+  sleep 1
+done
 set +e
-wait -n "$BACKEND_PID" "$FRONTEND_PID"
+if kill -0 "$BACKEND_PID" 2>/dev/null; then wait "$FRONTEND_PID"; else wait "$BACKEND_PID"; fi
 status=$?
 set -e
 echo "[start] data-hub-2 のバックエンドか画面が止まったので、もう片方も止めます(終了コード $status)" >&2

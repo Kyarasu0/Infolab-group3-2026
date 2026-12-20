@@ -8,8 +8,8 @@ SHARED_FORMS_DIR = Path(os.environ.get("DATA_HUB2_SHARED_FORMS", PROJECT_ROOT / 
 DB_PATH = Path(os.environ.get("DATA_HUB2_DB", PROJECT_ROOT / "data" / "data-hub-2.db"))
 ALLOWED_ORIGINS = os.environ.get("DATA_HUB2_ORIGINS", "http://localhost:5180,http://127.0.0.1:5180").split(",")
 
-# 計測(collect-2: 窓を重ねて、つなぎ目なく測る版)。センサのない PC では、COLLECT_AUTOSTART を 1 にしない(計測を動かさず、フォームの動作だけ試せる)
-COLLECT_DIR = Path(os.environ.get("COLLECT_DIR", PROJECT_ROOT.parent / "collect-2"))
+# 計測(collect-3: collect-2 に、ADXL355 向けの打鍵の数え方 v0.4-2 を入れた版)。センサのない PC では、COLLECT_AUTOSTART を 1 にしない(計測を動かさず、フォームの動作だけ試せる)
+COLLECT_DIR = Path(os.environ.get("COLLECT_DIR", PROJECT_ROOT.parent / "collect-3"))
 # data-hub が使う collect(窓を重ねない版)。センサは同時に1つのプログラムしか読めないので、動いていたら、計測を始めない
 COLLECT1_DIR = Path(os.environ.get("COLLECT1_DIR", PROJECT_ROOT.parent / "collect"))
 # フォームごとの保存先の置き場(この中に、フォームごとのフォルダができる。計測のデータと、答えを置く)

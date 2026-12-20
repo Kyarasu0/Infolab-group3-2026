@@ -15,7 +15,7 @@ from functions import backend_settings  # noqa: E402
 def client(tmp_path, monkeypatch):
     # 1. DB・計測のフォルダを、一時の場所にする。計測(collect.py)は、動かさない
     monkeypatch.setattr(backend_settings, "DB_PATH", tmp_path / "test.db")
-    monkeypatch.setattr(backend_settings, "COLLECT_DIR", tmp_path / "collect-2")
+    monkeypatch.setattr(backend_settings, "COLLECT_DIR", tmp_path / "collect-3")
     monkeypatch.setattr(backend_settings, "COLLECT1_DIR", tmp_path / "collect")
     monkeypatch.setattr(backend_settings, "ML_DATA_DIR", tmp_path / "ml-data")
     monkeypatch.setattr(backend_settings, "SHARED_FORMS_DIR", tmp_path / "shared-forms")          # 共有するフォームの置き場(実物の forms/ を汚さない)

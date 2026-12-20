@@ -3,7 +3,7 @@
 #
 # 使い方(どこから実行してもよい):
 #   data-collection-app/start.sh            # all: センサのないPCで試す用(data-hub と data-hub-2 と ml(個人用))。計測は動かさない
-#   data-collection-app/start.sh pi         # ラズパイ側: data-hub と data-hub-2 と ml(個人用)。data-hub の作業開始で collect、data-hub-2 のスタートで collect-2 の計測が自動で動く
+#   data-collection-app/start.sh pi         # ラズパイ側: data-hub と data-hub-2 と ml(個人用)。data-hub の作業開始で collect、data-hub-2 のスタートで collect-3 の計測が自動で動く
 #   data-collection-app/start.sh server     # サーバー側: ml(全体用)だけ
 # 止めるときは Ctrl+C、または stop.sh(裏で動かしたものも一緒に止まる)
 #

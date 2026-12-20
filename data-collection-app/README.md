@@ -17,7 +17,7 @@ data-collection-app/
 ## 起動
 ```bash
 data-collection-app/setup.sh            # 初回だけ
-data-collection-app/start.sh pi         # ラズパイ側: data-hub + data-hub-2 + ml(個人用)。data-hub の「作業開始」で collect、data-hub-2 の「スタート」で collect-2 が動く
+data-collection-app/start.sh pi         # ラズパイ側: data-hub + data-hub-2 + ml(個人用)。data-hub の「作業開始」で collect、data-hub-2 の「スタート」で collect-3 が動く
 data-collection-app/start.sh server     # サーバー側: ml(全体用)
 data-collection-app/start.sh            # センサのないPCで試す(data-hub + data-hub-2 + ml(個人用)。計測は動かさない)
 ```

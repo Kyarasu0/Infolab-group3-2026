@@ -5,7 +5,7 @@
 #   data-collection-app/stop.sh
 #
 # 【全体の流れ】
-# 1. 計測(collect・collect-2 の collect.py)を、途中の窓を保存して止める
+# 1. 計測(collect・collect-2・collect-3 の collect.py)を、途中の窓を保存して止める
 # 2. この data-collection-app の中で動いている、start.sh・data-hub・ml(API と学習の画面)を探す
 #    (別の場所の同じ名前のプログラムや、いま使っているシェルは、止めない)
 # 3. 止まるのを待ち、止まらなければ強制的に止める
@@ -16,7 +16,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 ROOT="$PWD"
 
 # 1. 計測を止める(動いていなければ、「動いていません」と出るだけ)
-for folder in collect collect-2; do
+for folder in collect collect-2 collect-3; do
   if [[ -f $folder/.collect_state.json ]]; then
     (cd "$folder" && python3 collect.py stop) || true
   fi

@@ -1,4 +1,4 @@
-"""作業のスタート・終わりで、collect-2 の計測を始める・止める(data-hub/collect_control_by_Kyarasu.py と同じ動き)
+"""作業のスタート・終わりで、collect-3(既定。COLLECT_DIR で変えられる)の計測を始める・止める(data-hub/collect_control_by_Kyarasu.py と同じ動き)
 
   start(session_id, collect_name, data_dir, environment_id): collect-2 の collect.py start --name <名前> --data-dir <保存先>(裏で起動)し、準備のログを見張る。
                                             環境を選んでいたら、準備の結果を、その環境に残す。その環境に基準があれば、--reference で渡し、
