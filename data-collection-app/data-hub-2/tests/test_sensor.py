@@ -30,7 +30,7 @@ def test_COLLECT_SENSORでadxl355を指定すると_collectに渡り_画面と�
     _wait_for_phase(client, session["id"], "ok")
     assert _start_args().endswith("--sensor adxl355")
     health = client.get("/api/health").json()
-    assert health == {"status": "ok", "collect_enabled": True, "sensor": "adxl355"}
+    assert {key: health[key] for key in ("status", "collect_enabled", "sensor")} == {"status": "ok", "collect_enabled": True, "sensor": "adxl355"}
 
 
 def test_間違った値なら_計測を始めずに理由を出す(client, fake_collect, monkeypatch):

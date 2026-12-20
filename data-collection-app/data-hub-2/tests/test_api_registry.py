@@ -23,4 +23,5 @@ def test_特徴量の種類は_フロントと共有のJSONから読む():
 
 def test_動作確認(client):
     # 計測を動かすか・使うセンサも返す(林: COLLECT_SENSOR を足したため。テストでは計測を動かさない)
-    assert client.get("/api/health").json() == {"status": "ok", "collect_enabled": False, "sensor": "adxl345"}
+    health = client.get("/api/health").json()
+    assert {key: health[key] for key in ("status", "collect_enabled", "sensor")} == {"status": "ok", "collect_enabled": False, "sensor": "adxl345"}

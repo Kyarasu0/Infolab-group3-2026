@@ -18,6 +18,11 @@ ML_DATA_DIR = Path(os.environ.get("DATA_HUB2_ML_DATA", PROJECT_ROOT.parent / "ml
 SENSING_DIR = Path(os.environ.get("SENSING_DIR", PROJECT_ROOT.parents[1] / "sensing_application"))
 
 
+def sync_target() -> str:
+    """記録を送る先(rsync の送り先。例: infolab-group3@10.1.128.93:~/data-collection-app/ml/data)。空なら送らない"""
+    return os.getenv("DATA_HUB2_SYNC_TO", "").strip()
+
+
 def collect_enabled() -> bool:
     return os.getenv("COLLECT_AUTOSTART", "0") == "1"
 

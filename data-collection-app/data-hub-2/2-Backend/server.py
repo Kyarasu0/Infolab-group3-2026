@@ -12,6 +12,8 @@ APIの一覧(名前・メソッド・パス・担当のファイル)は、フロ
 2. 失敗(AppError)を、{"detail": 日本語の理由} のHTTPエラーにする
 3. APIの登録(api-list.json の各APIを、api/ の関数に結びつける)
 """
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -22,7 +24,17 @@ from functions.backend_settings import ALLOWED_ORIGINS
 from functions.errors import AppError
 
 # 1. アプリの作成
-app = FastAPI(title="data-hub-2 backend")
+@asynccontextmanager
+async def lifespan(_app):
+    # 起動したら、記録のあるフォームのフォルダを、全体用ML(Jetson)へ1度送る(DATA_HUB2_SYNC_TO があるときだけ。裏で)
+    from functions import database, sync_service
+    if sync_service.enabled():
+        with database.connect() as conn:
+            sync_service.request_all(conn)
+    yield
+
+
+app = FastAPI(title="data-hub-2 backend", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 
@@ -34,3 +46,4 @@ async def handle_app_error(request: Request, error: AppError) -> JSONResponse:
 
 # 3. APIの登録
 register_apis(app, load_api_list())
+

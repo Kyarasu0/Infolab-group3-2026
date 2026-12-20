@@ -11,7 +11,7 @@ import sqlite3
 from datetime import datetime
 from typing import Optional
 
-from functions import backend_settings, calibration_status, collector, environment_service, export_service, form_service, user_service
+from functions import backend_settings, calibration_status, collector, environment_service, export_service, form_service, sync_service, user_service
 from functions.answer_validation import validate_answers
 from functions.database import now_text
 from functions.errors import Conflict, Invalid, NotFound
@@ -109,6 +109,8 @@ def _finish(conn: sqlite3.Connection, session_id: int, form_id: int, values: lis
                  (now_text(), json.dumps(values, ensure_ascii=False), session_id))
     calibration_status.forget(session_id)
     export_service.write_sessions(conn, form_id)
+    folder = conn.execute("SELECT data_folder FROM forms WHERE id = ?", (form_id,)).fetchone()
+    sync_service.request(folder["data_folder"] if folder else None)          # 全体用ML(Jetson)へ送る(送り先があるときだけ。裏で)
 
 
 def end_session(conn: sqlite3.Connection, session_id: int) -> dict:

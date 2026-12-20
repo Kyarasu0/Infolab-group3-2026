@@ -121,3 +121,21 @@ data-hub-2/.venv/bin/python -m pytest data-hub-2/tests     # バックエンド
 cd data-hub-2/1-Frontend && npm run build                  # 型の検査とビルド
 ```
 `collect-2` との連携は、偽の `collect.py`(ログを出すだけ)で確かめてある(`tests/test_calibration.py`。`--data-dir` の渡し方も確認)。実機での計測は、センサのあるラズパイで確かめる。
+
+## 記録を全体用ML(Jetson)へ送る
+窓の送信(`ML_GLOBAL_URL`)は data-hub の機能で、data-hub-2 の記録は送らない。代わりに、記録したら、そのフォームの保存先 `ml/data/<フォルダ>/`(`windows.csv`・`events.csv`・`raw/`・`sessions.json`)を、`rsync` で送り先に同期する。
+
+```bash
+# 1回だけ: ラズパイから Jetson へ、パスワードなしで入れるようにする(Jetson のパスワードを1回聞かれる)
+ssh-keygen -t ed25519            # 鍵がまだ無ければ(質問は Enter のままでよい)
+ssh-copy-id infolab-group3@10.1.128.93
+
+# 起動のたび
+DATA_HUB2_SYNC_TO=infolab-group3@10.1.128.93:~/data-collection-app/ml/data \
+ML_GLOBAL_URL=http://10.1.128.93:8002 COLLECT_SENSOR=adxl355 ./start.sh pi
+```
+- 記録のたびに、そのフォームのフォルダを裏で送る(画面は待たない)。起動したときにも、記録のある全部のフォルダを1度送る(止まっていた間・送れなかった分も届く)
+- 送れなかったフォルダは、5分ごとに送り直す。状態は `GET /api/health` の `sync`(`sent`: フォルダごとの最後に送れた時刻、`last_error`: 送れなかった理由)
+- 足りない・変わったファイルだけを送る。送り先のファイルは消さない。閾値決めの寿司打(`_tuning`)は送らない
+- ssh はパスワードを聞けない(`BatchMode`)。`last_error` に `Permission denied` が出るときは、`ssh-copy-id` がまだ
+- `DATA_HUB2_SYNC_TO` を省略すると、送らない
