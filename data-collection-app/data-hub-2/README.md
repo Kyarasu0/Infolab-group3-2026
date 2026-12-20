@@ -78,6 +78,10 @@
 あとで、`sessions.json` の時刻(開始〜終了)と、`windows.csv` の窓を突き合わせて、答えを窓に結び付けられる。
 **窓の送信(ML への転送)は、このアプリではしない**(`data-hub` の機能)。
 
+### 全体用MLへ送る
+`ML_GLOBAL_URL=http://<全体用のアドレス>:8002 data-collection-app/start.sh pi` で起動すると、上の `ml/data/<フォーム>/` のファイルを、全体用MLへ自動で送ります(`functions/uploader.py`)。
+計測中は送らず(collect-2 を邪魔しない)、計測が終わってから、60秒ごとの見回りで、まだ送っていない・変わったファイルだけを送ります。`ML_GLOBAL_URL` を付けなければ、送りません。詳しくは `ml/README.md` の「data-hub-2 の計測ファイルも、全体用へ送る」。
+
 ## 構成
 ```text
 data-hub-2/

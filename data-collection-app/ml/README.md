@@ -131,6 +131,13 @@ curl localhost:8002/api/health   # {"status":"ok","mode":"train"} なら動い�
 - **Python は 3.8**: ml の依存は numpy・scikit-learn・fastapi だけ(torch は不要)で、3.8 で動いた
 - 全体用は、`ml/data/training_data.npz` が無い状態で始まる。ラズパイから作業のデータが届いて、全体用のDBに入るまで、学習はできない
 
+### data-hub-2 の計測ファイルも、全体用へ送る
+data-hub-2(寿司打などのフォーム)の記録は、ラズパイの `ml/data/<フォーム>/` に書かれます。`ML_GLOBAL_URL` を付けて起動すると、data-hub-2 のバックエンドが、そのフォルダの中のファイル(`sessions.json`・`windows.csv`・`events.csv`・`meta.json`・`log.txt`・`raw/*.npz`)を、全体用の `PUT /api/ingest/file?path=<フォーム>/<利用者>/<日付>/...` へ送り、全体用の `ml/data/` の同じ場所に置きます(全体用だけが受け取る)。
+- **計測(collect-2)を邪魔しない**: 作業が計測中のあいだは送らない。最後の書き換えから30秒たっていないファイルは送らない。collect-2 のファイルは、読むだけで書き換えない
+- 送れなかったら、「送った」と覚えず、`DATA_HUB2_UPLOAD_INTERVAL_SEC`(既定60秒)ごとの見回りで、もう一度送る。変わったファイル(大きさか時刻)は、送り直す
+- 送った記録は、`data-hub-2/data/upload-state.json`(消すと、全部をもう一度送る)
+- 受け取る側は、場所を検査する(`..`・絶対パス・隠しファイル・フォルダの外・`.db` などは断る。置けるのは `.json .csv .npz .txt`)
+
 ## 学習済みモデルの構成JSON
 学習すると `artifacts/<シナリオ名>/architecture.json` ができ、各層の入出力数・パラメータ数・重みの統計、
 SVMのサポートベクター数、クラスタ数が見られます(API: `GET /scenarios/{name}/architecture`)。

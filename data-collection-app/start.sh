@@ -15,6 +15,7 @@
 #   COLLECT_MAC     MacBook の機種(例: "MacBook Air M2 13インチ")。計測の記録に残る(省略してよい)
 #   COLLECT_SENSOR  使うセンサ(adxl345 / adxl355。既定 adxl345)。collect・collect-2 の --sensor に渡す。センサはラズパイごとに決まるので、起動時に指定する
 #                   例: COLLECT_SENSOR=adxl355 data-collection-app/start.sh pi(ADXL355 は collect・collect-2 のフォルダに adxl355.py が要る)
+#   ML_GLOBAL_URL   全体用MLのURL(例: http://10.1.128.93:8002)。付けると、ml(個人用)が窓と答えを、data-hub-2 が計測のファイル(ml/data/<フォーム>/)を、全体用へ自動で送る
 #   NOTIFY_ENABLED  0 で自動の通知を止める(既定 0。学習データを集める間は 0)
 #   ML_BACKEND_PORT ml の API のポート(既定: 個人用 8001、全体用 8002。data-hub は 8000 固定なので、重ならない)
 #   ML_USER_ID      個人用で、対象の利用者ID(省略すると、そのPCに入っている全員)
