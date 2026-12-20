@@ -52,7 +52,7 @@ export function EnvironmentTuning({ tuning, busy, searching, onStartGame, onSear
           <ThresholdResult threshold={applied} />
         </>
       ) : (
-        <p className={styles.state}>まだ決めていません。閾値決めの寿司打を1〜{games_max}回して、「閾値を決める」を押してください。</p>
+        <p className={styles.state}>まだ決めていません。閾値決めの寿司打を3回して、「閾値を決める」を押してください(1回でも決められますが、その回の打ち方に引っぱられやすくなります)。</p>
       )}
       <ol className={styles.steps}>
         <li>「閾値決めの寿司打を始める」を押すと、入力の画面に移ります。静止5秒のあと、寿司打を1ゲームします。</li>
