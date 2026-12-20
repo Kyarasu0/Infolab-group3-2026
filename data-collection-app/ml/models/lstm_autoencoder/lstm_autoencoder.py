@@ -182,7 +182,7 @@ class LstmAutoencoder:
         sequences = as_sequences(normal_sequences)
         self.input_dim = sequences[0].shape[1]
 
-        # 2. 標準化する(特徴量ごとに、平均0・標準偏差1にそろえる。全系列の全時刻をまとめて数える)
+        # 2. 標準化する(特徴量ごとに、平均0・標準偏差1にそろえる。全系列の全時刻をまとめて数える)  【学習 1】
         # 2-1. 特徴量ごとの平均を求める(判定のときにも使うので保存する)
         all_steps = np.vstack(sequences)
         self.mean = all_steps.mean(axis=0)
@@ -205,7 +205,7 @@ class LstmAutoencoder:
         # 4. 学習する(詳しい手順は _train を参照)
         self.loss_history = self._train(scaled_sequences, rng, on_epoch)
 
-        # 5. 乖離とみなす閾値を決める
+        # 5. 乖離とみなす閾値を決める  【判定 2(閾値は、学習の最後に1回だけ決める)】
         # 5-1. 学習に使った通常の系列の、再構成誤差を求める
         errors = self.reconstruction_error(sequences)
         # 5-2. その誤差の上位 (100 - anomaly_percentile)% の境目を、閾値にする
@@ -250,10 +250,11 @@ class LstmAutoencoder:
         return [((residual / self.std) ** 2).mean(axis=1) for residual in self.residual(sequences)]
 
     def reconstruction_error(self, sequences) -> np.ndarray:
-        # 系列ごとの誤差(1系列に1つ)。時刻ごとの誤差の平均
+        # 系列ごとの誤差(1系列に1つ)。時刻ごとの誤差の平均  【判定 1】
         return np.array([errors.mean() for errors in self.step_errors(sequences)])
 
     def is_anomalous(self, sequences) -> np.ndarray:
+        # 誤差が閾値以上なら、通常から外れている  【判定 3】
         return self.reconstruction_error(sequences) >= self.anomaly_threshold
 
     def describe(self, include_values: bool = False) -> dict:
@@ -333,7 +334,7 @@ class LstmAutoencoder:
 
     def _encode_scaled(self, x: np.ndarray) -> tuple:
         """標準化した系列 x (B, T, D) を圧縮する。圧縮 z (B, latent_dim) と、逆伝播用の値を返す"""
-        # 1. LSTM で系列を先頭から読み、最後の時刻の隠れ状態だけを取り出す
+        # 1. LSTM で系列を先頭から読み、最後の時刻の隠れ状態だけを取り出す  【学習 2: 圧縮】
         hidden_states, lstm_cache = lstm_forward(self.encoder, x)
         last_hidden = hidden_states[:, -1, :]
         # 2. 全結合で、圧縮 z にする
@@ -343,7 +344,7 @@ class LstmAutoencoder:
     def _decode_scaled(self, latent: np.ndarray, steps: int) -> tuple:
         """圧縮 z (B, latent_dim) から、標準化したスケールで、時刻数 steps の系列を復元する"""
         batch = latent.shape[0]
-        # 1. z を、全ての時刻に、同じ値で入力する
+        # 1. z を、全ての時刻に、同じ値で入力する  【学習 3: 復元】
         repeated = np.repeat(latent[:, None, :], steps, axis=1)
         # 2. LSTM で時刻ごとの隠れ状態を作り、全結合で、時刻ごとに特徴量へ戻す(全時刻を1つの表にまとめて計算する)
         hidden_states, lstm_cache = lstm_forward(self.decoder, repeated)
@@ -366,10 +367,10 @@ class LstmAutoencoder:
             # 2-1. 順伝播: 圧縮して、復元する
             latent, encoder_cache = self._encode_scaled(x)
             restored, decoder_cache = self._decode_scaled(latent, x.shape[1])
-            # 2-2. 損失: 二乗誤差の合計(あとで、全マスの数で割る)
+            # 2-2. 損失: 二乗誤差の合計(あとで、全マスの数で割る)  【学習 4】
             difference = restored - x
             loss += float(np.sum(difference ** 2)) / total_count
-            # 2-3. 逆伝播: 復元 → デコーダー → 圧縮 z → エンコーダーの順にさかのぼる
+            # 2-3. 逆伝播: 復元 → デコーダー → 圧縮 z → エンコーダーの順にさかのぼる  【学習 5: 時間もさかのぼる】
             for total, grad in zip(grads, self._backward(encoder_cache, decoder_cache, 2.0 * difference / total_count)):
                 total += grad
         return loss, grads
@@ -417,7 +418,7 @@ class LstmAutoencoder:
                 norm = float(np.sqrt(sum(np.sum(grad ** 2) for grad in grads)))
                 if norm > clip:
                     grads = [grad * (clip / norm) for grad in grads]
-                # 3-4. 重みを更新する: 勾配の逆向きに、少しだけ動かす(Adam)
+                # 3-4. 重みを更新する: 勾配の逆向きに、少しだけ動かす(Adam)  【学習 6(3-3 のクリップのあと)】
                 optimizer.step(grads)
                 # 3-5. エポックの損失に、このバッチ分を足す(系列の数で重み付け)
                 epoch_loss += loss * len(batch)

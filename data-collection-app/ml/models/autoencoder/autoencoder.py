@@ -60,7 +60,7 @@ def forward(layers: list, x: np.ndarray) -> tuple:
 
 
 def backward(layers: list, cache: tuple, grad_output: np.ndarray) -> tuple:
-    """逆伝播(連鎖律)。出力側の勾配 dL/dh から、入力側へ順に、各層の dL/dW・dL/db を求める
+    """【学習 5】逆伝播(連鎖律)。出力側の勾配 dL/dh から、入力側へ順に、各層の dL/dW・dL/db を求める
 
     返すもの: (層ごとの {"weight": dL/dW, "bias": dL/db} のリスト, 入力の勾配 dL/dx)
     """
@@ -110,7 +110,7 @@ class Adam:
             # 3. 0 から始めた分の偏りを直す:  m̂ = m / (1-β1^t)、 v̂ = v / (1-β2^t)
             m_hat = m / (1 - ADAM_BETA1 ** self.step_count)
             v_hat = v / (1 - ADAM_BETA2 ** self.step_count)
-            # 4. 重みを動かす:  W = W - η m̂ / (√v̂ + ε)
+            # 4. 重みを動かす:  W = W - η m̂ / (√v̂ + ε)  【学習 6。単純な形は W = W - η g】
             parameter -= self.learning_rate * m_hat / (np.sqrt(v_hat) + ADAM_EPSILON)
 
 
@@ -170,7 +170,7 @@ class Autoencoder:
         # 1-1. どんな形の入力でも (サンプル数, 特徴量数) の2次元にそろえる
         x = as_2d_array(normal_x)
 
-        # 2. 標準化する(特徴量ごとに、平均0・標準偏差1にそろえる)
+        # 2. 標準化する(特徴量ごとに、平均0・標準偏差1にそろえる)  【学習 1】
         # 2-1. 特徴量ごとの平均を求める(判定のときにも使うので保存する)
         self.mean = x.mean(axis=0)
         # 2-2. 特徴量ごとの標準偏差を求める(ほぼ0なら1にして、0割りを防ぐ)
@@ -193,7 +193,7 @@ class Autoencoder:
         # 4. 学習する(詳しい手順は _train を参照)
         self.loss_history = self._train(scaled_x, rng, on_epoch)
 
-        # 5. 乖離とみなす閾値を決める
+        # 5. 乖離とみなす閾値を決める  【判定 2(閾値は、学習の最後に1回だけ決める)】
         # 5-1. 通常データの、再構成誤差を求める(threshold_cv_folds が2以上なら、学習に使わなかった通常の誤差。そうでなければ、学習に使った通常の誤差)
         folds = int(self.params.get("threshold_cv_folds", 0))
         errors = self._out_of_fold_errors(x, folds) if folds >= 2 and len(x) >= max(folds, MIN_SAMPLES_FOR_THRESHOLD_CV) else self.reconstruction_error(x)
@@ -235,10 +235,11 @@ class Autoencoder:
         return as_2d_array(x) - self.reconstruct(x)
 
     def reconstruction_error(self, x) -> np.ndarray:
-        # 標準化したスケールでの二乗誤差の平均(サンプルごとに1つ)
+        # 標準化したスケールでの二乗誤差の平均(サンプルごとに1つ)  【判定 1】
         return ((self.residual(x) / self.std) ** 2).mean(axis=1)
 
     def is_anomalous(self, x) -> np.ndarray:
+        # 誤差が閾値以上なら、通常から外れている  【判定 3】
         return self.reconstruction_error(x) >= self.anomaly_threshold
 
     def describe(self, include_values: bool = False) -> dict:
@@ -324,18 +325,18 @@ class Autoencoder:
             for start in range(0, sample_count, batch_size):
                 # 3-1. 今回使うサンプルを取り出す
                 batch = scaled_x[order[start:start + batch_size]]
-                # 3-2. 順伝播: 圧縮して、元の形に復元する
+                # 3-2. 順伝播: 圧縮して、元の形に復元する  【学習 2: 圧縮 z】【学習 3: 復元 x̂】
                 latent, encoder_cache = forward(self.encoder, batch)
                 restored, decoder_cache = forward(self.decoder, latent)
-                # 3-3. 損失を計算する(元の入力と復元結果のズレ。二乗誤差の平均)
+                # 3-3. 損失を計算する(元の入力と復元結果のズレ。二乗誤差の平均)  【学習 4】
                 difference = restored - batch
                 loss = float(np.mean(difference ** 2))
-                # 3-4. 誤差逆伝播: 損失が減る向き(勾配)を、出力側から入力側へ順に求める
+                # 3-4. 誤差逆伝播: 損失が減る向き(勾配)を、出力側から入力側へ順に求める  【学習 5】
                 #      まず損失そのものの微分  dL/d復元 = 2 (復元 - 入力) / (バッチ数 × 特徴量数)
                 grad_restored = 2.0 * difference / (len(batch) * feature_count)
                 decoder_grads, grad_latent = backward(self.decoder, decoder_cache, grad_restored)
                 encoder_grads, _ = backward(self.encoder, encoder_cache, grad_latent)
-                # 3-5. 重みを更新する: 勾配の向きに、少しだけ動かす(Adam)
+                # 3-5. 重みを更新する: 勾配の向きに、少しだけ動かす(Adam)  【学習 6】
                 optimizer.step(gradient_arrays(encoder_grads) + gradient_arrays(decoder_grads))
                 # 3-6. エポックの損失に、このバッチ分を足す(サンプル数で重み付け)
                 epoch_loss += loss * len(batch)
