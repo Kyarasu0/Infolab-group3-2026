@@ -68,3 +68,21 @@
     /* 文字設定 */
     font-size: var(--font-size-sm);
 }
+
+.tuning {
+    /* 配置 */
+    margin-top: var(--space-2);
+    padding: var(--space-3);
+
+    /* 見た目 */
+    border-radius: 8px;
+    background: var(--color-warn-soft);
+}
+
+.tuningTitle {
+    /* 配置 */
+    margin: 0 0 var(--space-1);
+
+    /* 文字設定 */
+    font-weight: bold;
+}

@@ -1,6 +1,7 @@
 // スタート画面: フォームを1つ選び、開始前アンケートに答え、利用者と環境を選んで(初めての方は登録して)、スタートする
 import type { Environment, Form, User } from "@/functions/api-types";
 import { answerProblems, type AnswerDraft } from "@/functions/answer-draft";
+import { TUNING_GAMES } from "@/functions/environment";
 import { Banner } from "../../1-Atoms/06-Banner/Banner";
 import { Button } from "../../1-Atoms/01-Button/Button";
 import { Card } from "../../1-Atoms/02-Card/Card";
@@ -26,10 +27,11 @@ interface StartPanelProps {
   onSelectUser: (userId: string) => void;
   onRegisterUser: (userId: string, displayName: string) => Promise<void>;
   onStart: () => void;
+  onStartTuning: (environmentId: number) => void;      // 閾値決めの寿司打を始める(閾値がまだ決まっていない環境)
   busy: boolean;
 }
 
-export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeChange, environments, selectedEnvironmentId, onSelectEnvironment, users, selectedUserId, onSelectUser, onRegisterUser, onStart, busy }: StartPanelProps) {
+export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeChange, environments, selectedEnvironmentId, onSelectEnvironment, users, selectedUserId, onSelectUser, onRegisterUser, onStart, onStartTuning, busy }: StartPanelProps) {
   if (forms.length === 0) {
     return (
       <>
@@ -41,6 +43,8 @@ export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeC
   const selected = forms.find((form) => form.id === selectedId) ?? null;
   const userSelected = users.some((user) => user.active && user.user_id === selectedUserId);
   const unanswered = selected ? answerProblems(selected.before_features, beforeDraft) : [];
+  const environment = environments.find((entry) => entry.id === selectedEnvironmentId) ?? null;
+  const needsTuning = environment !== null && environment.threshold === null;          // 閾値がまだ決まっていない環境: 先に閾値決め
   return (
     <>
       <ScreenHeader title="スタート" />
@@ -70,13 +74,29 @@ export function StartPanel({ forms, selectedId, onSelect, beforeDraft, onBeforeC
           <UserPicker users={users} selectedId={selectedUserId} onSelect={onSelectUser} />
         </FieldBlock>
         <UserRegistration noUsers={users.length === 0} onRegister={onRegisterUser} />
-        <FieldBlock label="環境" hint="選ぶと、計測の準備の結果がこの環境にたまります。基準ができていれば、30秒のタイピングを省きます。環境は、登録モードで登録します">
+        <FieldBlock label="環境" hint="閾値を決めた環境を選ぶと、準備は静止5秒だけです(30秒のタイピングはしません)。環境は、登録モードで登録します">
           <EnvironmentPicker environments={environments} selectedId={selectedEnvironmentId} onSelect={onSelectEnvironment} />
         </FieldBlock>
-        {selected === null && <p className={styles.problem}>フォームを選んでください</p>}
-        {selected && !userSelected && <p className={styles.problem}>利用者を選ぶと、スタートできます</p>}
-        {selected && userSelected && unanswered.length > 0 && <p className={styles.problem}>開始前アンケートに、すべて答えると、スタートできます</p>}
-        <Button variant="primary" block disabled={selected === null || !userSelected || unanswered.length > 0 || busy} onClick={onStart}>スタート</Button>
+        {needsTuning ? (
+          <div className={styles.tuning}>
+            <p className={styles.tuningTitle}>この環境は、閾値がまだ決まっていません</p>
+            <p className={styles.info}>
+              閾値決めの寿司打を{TUNING_GAMES}回すると、自動で閾値が決まります(いま {Math.min(environment.tuning_games, TUNING_GAMES)}/{TUNING_GAMES}回)。
+              1回ごとに、静止5秒のあと寿司打を1ゲームして、作業終わりのあと、寿司打に出た「正しく打ったキーの数」と「ミスタイプ数」を入力します。
+              研究用のデータとは別に保存します(フォーム・利用者は選ばなくてよい)。
+            </p>
+            <Button variant="primary" block disabled={busy} onClick={() => onStartTuning(environment.id)}>
+              閾値決めの寿司打を始める({Math.min(environment.tuning_games + 1, TUNING_GAMES)}/{TUNING_GAMES}回目)
+            </Button>
+          </div>
+        ) : (
+          <>
+            {selected === null && <p className={styles.problem}>フォームを選んでください</p>}
+            {selected && !userSelected && <p className={styles.problem}>利用者を選ぶと、スタートできます</p>}
+            {selected && userSelected && unanswered.length > 0 && <p className={styles.problem}>開始前アンケートに、すべて答えると、スタートできます</p>}
+            <Button variant="primary" block disabled={selected === null || !userSelected || unanswered.length > 0 || busy} onClick={onStart}>スタート</Button>
+          </>
+        )}
       </Card>
     </>
   );

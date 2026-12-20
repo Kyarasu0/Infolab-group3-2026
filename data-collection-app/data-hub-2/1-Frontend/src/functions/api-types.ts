@@ -73,6 +73,7 @@ export interface Environment {
   active: boolean;                // 使っているか
   calibration: EnvironmentCalibration;
   threshold: EnvironmentThreshold | null;   // 閾値決めの寿司打から決めて、使っている閾値(なければ null)
+  tuning_games: number;                     // 閾値決めの寿司打の記録の数
   created_at: string;
   updated_at: string;
 }

@@ -26,6 +26,8 @@ def _row_to_environment(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     return {"id": row["id"], "name": row["name"], "sensor": row["sensor"], "note": row["note"], "active": bool(row["active"]),
             "calibration": {"usable_count": usable, "required": REQUIRED, "ready": reference is not None, "reference": reference},
             "threshold": threshold_summary(applied_threshold(conn, row["id"])),
+            "tuning_games": conn.execute("SELECT COUNT(*) FROM sessions s JOIN forms f ON f.id = s.form_id"
+                                         " WHERE f.data_folder = '_tuning' AND s.environment_id = ? AND s.status = 'done'", (row["id"],)).fetchone()[0],
             "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
 

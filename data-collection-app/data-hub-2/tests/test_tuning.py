@@ -96,3 +96,10 @@ def test_準備の画面の合図_閾値決めと_閾値を決めた環境():
     assert cs.apply_line(902, "  環境の閾値を使います（閾値決めの寿司打 5 回から、4.6 mg）。30秒のタイピングは省きます") == "ok"
     warning = cs.status(902)["warning"]
     assert "閾値を決めたときと違いました(傾き 8.0° ずれ（許容 5°）)" in warning and "環境の閾値(4.6 mg)を使いました" in warning
+
+
+def test_環境の一覧に_閾値決めの寿司打の回数が出る(client):
+    env = _env(client)
+    assert client.get("/api/environments").json()[0]["tuning_games"] == 0
+    _play(client, env["id"]); _play(client, env["id"])
+    assert client.get("/api/environments").json()[0]["tuning_games"] == 2

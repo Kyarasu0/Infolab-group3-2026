@@ -9,7 +9,6 @@ import { EnvironmentList } from "../../3-Organisms/18-EnvironmentList/Environmen
 import { UserEditor } from "../../3-Organisms/16-UserEditor/UserEditor";
 import { UserList } from "../../3-Organisms/15-UserList/UserList";
 import type { Actions } from "./useActions";
-import { useEnvironmentCalibrations } from "./useEnvironmentCalibrations";
 import { useEnvironmentTuning } from "./useEnvironmentTuning";
 import type { Navigation } from "./useNavigation";
 
@@ -26,7 +25,6 @@ export function RegisterMode({ users, environments, reload, navigation, actions,
   const { editing } = navigation;
   const { guard, notify, busy, fail } = actions;
   const environmentId = editing?.type === "environment" ? editing.id : null;
-  const calibrations = useEnvironmentCalibrations(environmentId, fail);
   const tuningState = useEnvironmentTuning(environmentId, fail);
   const [searching, setSearching] = useState(false);
 
@@ -78,7 +76,7 @@ export function RegisterMode({ users, environments, reload, navigation, actions,
     const environment = environments.find((entry) => entry.id === editing.id) ?? null;
     const id = editing.id;
     return (
-      <EnvironmentEditor key={id ?? "new"} environment={environment} calibrations={calibrations} busy={busy} onBack={navigation.close} onSubmit={(input) => saveEnvironment(id, input)}
+      <EnvironmentEditor key={id ?? "new"} environment={environment} busy={busy} onBack={navigation.close} onSubmit={(input) => saveEnvironment(id, input)}
         tuning={tuningState.tuning} searching={searching}
         onStartTuningGame={() => id !== null && startTuningGame(id)} onSearchThreshold={() => id !== null && searchEnvironmentThreshold(id)}
         onApplyThreshold={(thresholdId) => id !== null && applyEnvironmentThreshold(id, thresholdId)} />

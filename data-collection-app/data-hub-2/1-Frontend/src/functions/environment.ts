@@ -32,6 +32,8 @@ export function saveSelectedEnvironmentId(environmentId: number | null): void {
 // 準備の貯まり具合の説明(例: 基準あり(5回の中央値) / 準備 3/5回)
 export function calibrationText(environment: Environment): string {
   if (environment.threshold) return `閾値 ${environment.threshold.threshold_mg.toFixed(1)} mg`;
-  const { ready, usable_count, required, reference } = environment.calibration;
-  return ready ? `基準あり(直近${reference?.based_on ?? required}回の中央値)` : `準備 ${usable_count}/${required}回`;
+  return `閾値決め ${Math.min(environment.tuning_games, TUNING_GAMES)}/${TUNING_GAMES}回`;
 }
+
+// 閾値決めの寿司打の回数(この回数たまったら、自動で閾値を決める。12/20 のデータで、1回だとほかの回が最大26%ずれ、3回なら14%)
+export const TUNING_GAMES = 3;

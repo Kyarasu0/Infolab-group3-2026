@@ -2,9 +2,10 @@
 import { useEffect, useState } from "react";
 
 import { draftToAnswerValues, type AnswerDraft } from "@/functions/answer-draft";
-import { createUser } from "@/functions/api-client";
+import { applyThreshold, createUser, fetchEnvironmentTuning, searchThreshold, startTuningSession } from "@/functions/api-client";
 import type { Environment, Form, User } from "@/functions/api-types";
-import { loadSelectedEnvironmentId, saveSelectedEnvironmentId } from "@/functions/environment";
+import { loadSelectedEnvironmentId, saveSelectedEnvironmentId, TUNING_GAMES } from "@/functions/environment";
+import { Banner } from "../../1-Atoms/06-Banner/Banner";
 import { loadSelectedUserId, saveSelectedUserId } from "@/functions/user";
 import { AnswerForm } from "../../3-Organisms/10-AnswerForm/AnswerForm";
 import { MeasuringPanel } from "../../3-Organisms/08-MeasuringPanel/MeasuringPanel";
@@ -32,6 +33,7 @@ export function InputMode({ forms, users, environments, sessionState, reloadCata
   const [selectedUserId, setSelectedUserId] = useState<string | null>(loadSelectedUserId);   // 前回選んだ利用者
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<number | null>(loadSelectedEnvironmentId);   // 前回選んだ環境(選ばないなら null)
   const [recordsVersion, setRecordsVersion] = useState(0);
+  const [deciding, setDeciding] = useState(false);       // 閾値決めの寿司打が3回たまり、閾値を探している(1分ほど)
   const { calibration, restart } = useCalibration(session);
   const records = useRecords(session === null ? selectedId : null, recordsVersion, fail);
 
@@ -78,6 +80,30 @@ export function InputMode({ forms, users, environments, sessionState, reloadCata
       setBeforeDraft({});
     });
   };
+  // 閾値決めの寿司打を始める(フォーム・利用者は要らない)
+  const startTuning = (environmentId: number) => guard(async () => {
+    await startTuningSession(environmentId);
+    await sessionState.refresh();
+  });
+  // 閾値決めの寿司打の記録のあと: まだ閾値が無く、TUNING_GAMES 回たまったら、閾値を探して、そのまま使う
+  const decideThresholdIfReady = async (environmentId: number) => {
+    const tuning = await fetchEnvironmentTuning(environmentId);
+    if (tuning.applied !== null || tuning.games.length < TUNING_GAMES) {
+      notify(`閾値決めの寿司打を記録しました(${Math.min(tuning.games.length, TUNING_GAMES)}/${TUNING_GAMES}回)`);
+      return;
+    }
+    setDeciding(true);
+    try {
+      const found = await searchThreshold(environmentId);
+      await applyThreshold(environmentId, found.id);
+      await reloadCatalog();
+      const ratios = found.games.map((game) => Math.round(game.ratio * 100));
+      notify(`閾値を ${found.threshold_mg.toFixed(2)} mg に決めました(各回 ${Math.min(...ratios)}〜${Math.max(...ratios)}%)。この環境で、スタートできます`
+        + (found.within ? "" : "。±10% に入らない回があったので、登録モードの環境から、寿司打を足して決め直せます"));
+    } finally {
+      setDeciding(false);
+    }
+  };
   const cancel = (sessionId: number) => guard(async () => {
     await sessionState.cancel(sessionId);
     notify("作業を中止しました");
@@ -97,16 +123,22 @@ export function InputMode({ forms, users, environments, sessionState, reloadCata
       <AnswerForm key={session.id} session={session} busy={busy} onCancel={() => cancel(session.id)}
         onSubmit={(values) => guard(async () => {
           await sessionState.submit(session.id, values);
-          await finished();
+          if (session.tuning && session.environment_id !== null) {
+            await reloadCatalog();
+            await decideThresholdIfReady(session.environment_id);
+          } else {
+            await finished();
+          }
         })} />
     );
   }
   return (
     <>
+      {deciding && <Banner>閾値決めの寿司打が{TUNING_GAMES}回たまったので、閾値を計算しています(1分ほど)。この画面のまま、お待ちください。</Banner>}
       <StartPanel forms={forms} selectedId={selectedId} onSelect={selectForm} users={users} selectedUserId={selectedUserId}
         environments={environments} selectedEnvironmentId={selectedEnvironmentId} onSelectEnvironment={selectEnvironment}
         onSelectUser={selectUser} onRegisterUser={registerUser} beforeDraft={beforeDraft} onBeforeChange={(featureId, value) => setBeforeDraft((current) => ({ ...current, [featureId]: value }))}
-        onStart={start} busy={busy} />
+        onStart={start} onStartTuning={startTuning} busy={busy || deciding} />
       {selectedId !== null && <RecordHistory records={records} total={forms.find((form) => form.id === selectedId)?.record_count ?? records.length} />}
     </>
   );

@@ -1,6 +1,7 @@
 // 環境の「閾値(寿司打で決める)」: 閾値決めの寿司打を始める → 閾値を探す → 使う
 // 閾値決めの寿司打は、研究用のデータとは別に保存する。探した閾値を使うと、この環境の計測は、静止5秒だけで始まり、その閾値で数える
 import type { EnvironmentThreshold, EnvironmentTuning as Tuning } from "@/functions/api-types";
+import { TUNING_GAMES } from "@/functions/environment";
 import { formatDateTime } from "@/functions/format";
 import { Button } from "../../1-Atoms/01-Button/Button";
 import { Card } from "../../1-Atoms/02-Card/Card";
@@ -52,12 +53,12 @@ export function EnvironmentTuning({ tuning, busy, searching, onStartGame, onSear
           <ThresholdResult threshold={applied} />
         </>
       ) : (
-        <p className={styles.state}>まだ決めていません。閾値決めの寿司打を3回して、「閾値を決める」を押してください(1回でも決められますが、その回の打ち方に引っぱられやすくなります)。</p>
+        <p className={styles.state}>まだ決めていません。閾値決めの寿司打を{TUNING_GAMES}回すると、自動で決まります(いま {Math.min(games.length, TUNING_GAMES)}/{TUNING_GAMES}回)。入力モードで、この環境を選ぶと始められます。</p>
       )}
       <ol className={styles.steps}>
         <li>「閾値決めの寿司打を始める」を押すと、入力の画面に移ります。静止5秒のあと、寿司打を1ゲームします。</li>
         <li>終わったら「作業終わり」を押し、寿司打に出た「正しく打ったキーの数」と「ミスタイプ数」を入力します。</li>
-        <li>ここに戻って「閾値を決める」を押すと、直近{games_max}回の生データを数え直して、答えに一番合う閾値を探します(1分ほど)。</li>
+        <li>{TUNING_GAMES}回たまると、自動で閾値を決めます。決め直すときは、寿司打を足してから「閾値を決める」を押します(直近{games_max}回の生データを数え直して、答えに一番合う閾値を探します。1分ほど)。</li>
       </ol>
       <div className={styles.buttons}>
         <Button disabled={busy} onClick={onStartGame}>閾値決めの寿司打を始める</Button>
