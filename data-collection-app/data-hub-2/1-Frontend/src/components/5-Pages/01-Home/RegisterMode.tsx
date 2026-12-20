@@ -1,5 +1,7 @@
 // 登録モード: 「利用者」と「環境」のどちらを登録するかを選び、一覧と編集画面を出す
-import { createEnvironment, createUser, updateEnvironment, updateUser } from "@/functions/api-client";
+import { useState } from "react";
+
+import { applyThreshold, createEnvironment, createUser, searchThreshold, startTuningSession, updateEnvironment, updateUser } from "@/functions/api-client";
 import type { Environment, EnvironmentInput, User, UserCreateInput } from "@/functions/api-types";
 import { SubTabs } from "../../2-Molecules/07-SubTabs/SubTabs";
 import { EnvironmentEditor } from "../../3-Organisms/19-EnvironmentEditor/EnvironmentEditor";
@@ -8,6 +10,7 @@ import { UserEditor } from "../../3-Organisms/16-UserEditor/UserEditor";
 import { UserList } from "../../3-Organisms/15-UserList/UserList";
 import type { Actions } from "./useActions";
 import { useEnvironmentCalibrations } from "./useEnvironmentCalibrations";
+import { useEnvironmentTuning } from "./useEnvironmentTuning";
 import type { Navigation } from "./useNavigation";
 
 interface RegisterModeProps {
@@ -16,12 +19,38 @@ interface RegisterModeProps {
   reload: () => Promise<void>;
   navigation: Navigation;
   actions: Actions;
+  onSessionStarted: () => Promise<void>;     // 閾値決めの寿司打を始めたあと(入力の画面に移る)
 }
 
-export function RegisterMode({ users, environments, reload, navigation, actions }: RegisterModeProps) {
+export function RegisterMode({ users, environments, reload, navigation, actions, onSessionStarted }: RegisterModeProps) {
   const { editing } = navigation;
   const { guard, notify, busy, fail } = actions;
-  const calibrations = useEnvironmentCalibrations(editing?.type === "environment" ? editing.id : null, fail);
+  const environmentId = editing?.type === "environment" ? editing.id : null;
+  const calibrations = useEnvironmentCalibrations(environmentId, fail);
+  const tuningState = useEnvironmentTuning(environmentId, fail);
+  const [searching, setSearching] = useState(false);
+
+  // 環境の閾値: 閾値決めの寿司打を始める(入力の画面に移る)・閾値を探す(1分ほど)・探した閾値を使う
+  const startTuningGame = (id: number) => guard(async () => {
+    await startTuningSession(id);
+    await onSessionStarted();
+    notify("閾値決めの寿司打を始めました。合図に従って、静止5秒のあと、寿司打を1ゲームしてください");
+  });
+  const searchEnvironmentThreshold = (id: number) => guard(async () => {
+    setSearching(true);
+    try {
+      const found = await searchThreshold(id);
+      await tuningState.reload();
+      notify(`閾値 ${found.threshold_mg.toFixed(2)} mg が見つかりました。よければ「この閾値を使う」を押してください`);
+    } finally {
+      setSearching(false);
+    }
+  });
+  const applyEnvironmentThreshold = (id: number, thresholdId: number) => guard(async () => {
+    await applyThreshold(id, thresholdId);
+    await Promise.all([reload(), tuningState.reload()]);
+    notify("この環境で、この閾値を使います");
+  });
 
   // 利用者の登録・保存(削除は無い。直すときは、画面の値をそのまま送る)
   const saveUser = (id: string | null, input: UserCreateInput) => guard(async () => {
@@ -47,7 +76,13 @@ export function RegisterMode({ users, environments, reload, navigation, actions 
   }
   if (editing?.type === "environment") {
     const environment = environments.find((entry) => entry.id === editing.id) ?? null;
-    return <EnvironmentEditor key={editing.id ?? "new"} environment={environment} calibrations={calibrations} busy={busy} onBack={navigation.close} onSubmit={(input) => saveEnvironment(editing.id, input)} />;
+    const id = editing.id;
+    return (
+      <EnvironmentEditor key={id ?? "new"} environment={environment} calibrations={calibrations} busy={busy} onBack={navigation.close} onSubmit={(input) => saveEnvironment(id, input)}
+        tuning={tuningState.tuning} searching={searching}
+        onStartTuningGame={() => id !== null && startTuningGame(id)} onSearchThreshold={() => id !== null && searchEnvironmentThreshold(id)}
+        onApplyThreshold={(thresholdId) => id !== null && applyEnvironmentThreshold(id, thresholdId)} />
+    );
   }
   return (
     <>

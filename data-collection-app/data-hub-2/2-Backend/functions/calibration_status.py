@@ -71,6 +71,15 @@ def apply_line(key: int, line: str) -> Optional[str]:
         _set(key, _status.get(key, {}).get("phase", "quiet"), warning=f"環境の基準と違ったため、30秒のタイピングで基準を取り直しました({reason})")
     elif "前の版の数え方" in line:                     # 基準が前の版(0.3)の数え方で作られていた: 使わずに、タイピングの準備をする
         _set(key, _status.get(key, {}).get("phase", "quiet"), warning="環境の基準が前の版の数え方で作られていたため、30秒のタイピングで基準を取り直しました")
+    elif "閾値決めの計測です" in line:                 # 閾値決めの寿司打: タイピングの準備はしない
+        _set(key, "ok", events=None, warning="閾値決めの計測です。寿司打を1ゲームして、作業終わりを押してください(30秒のタイピングは省きました)")
+    elif "閾値を決めたときと違います" in line:         # 閾値を決めた環境で、静止の確認がずれていた(閾値は、そのまま使う)
+        reason = line.split("閾値を決めたときと違います（", 1)[-1].split("）。センサ", 1)[0].strip()
+        _set(key, _status.get(key, {}).get("phase", "quiet"), warning=f"閾値を決めたときと違いました({reason})。センサを貼り直した・机を替えたときは、閾値を決め直してください")
+    elif "環境の閾値を使います" in line:               # 閾値を決めた環境: 30秒のタイピングを省いた
+        before = _status.get(key, {}).get("warning")
+        mg = line.split("、", 1)[-1].split("）", 1)[0].strip() if "mg" in line else ""
+        _set(key, "ok", events=None, warning=" / ".join(w for w in (before, f"環境の閾値({mg})を使いました(30秒のタイピングは省きました)") if w))
     elif "環境の基準を使います" in line:               # 基準に近かった: 30秒のタイピングを省いた
         _set(key, "ok", events=None, warning="環境の基準を使いました(30秒のタイピングは省きました)")
     elif "続けて、ノイズ除去の基準" in line:

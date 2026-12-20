@@ -33,8 +33,11 @@ def _row_to_form(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
             "record_count": records, "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
 
+TUNING_FOLDER = "_tuning"            # 閾値決めの寿司打の、内部のフォーム(tuning_service が作る)。一覧には出さない
+
+
 def list_forms(conn: sqlite3.Connection) -> list:
-    return [_row_to_form(conn, row) for row in conn.execute("SELECT * FROM forms ORDER BY id")]
+    return [_row_to_form(conn, row) for row in conn.execute("SELECT * FROM forms WHERE data_folder != ? ORDER BY id", (TUNING_FOLDER,))]
 
 
 def get_form(conn: sqlite3.Connection, form_id: int) -> dict:
@@ -56,6 +59,8 @@ def _clean_name(conn: sqlite3.Connection, name: str, own_id: Optional[int]) -> s
 
 def _clean_folder(conn: sqlite3.Connection, folder: str, own_id: Optional[int]) -> str:
     folder = folder.strip()
+    if folder == TUNING_FOLDER:
+        raise Invalid(f"保存先のフォルダ名 {TUNING_FOLDER} は、閾値決めの計測が使うので、使えません")
     if not DATA_FOLDER.match(folder):
         raise Invalid("保存先のフォルダ名は、英数字と - _ で、40文字までにしてください")
     row = conn.execute("SELECT id, name FROM forms WHERE data_folder = ?", (folder,)).fetchone()

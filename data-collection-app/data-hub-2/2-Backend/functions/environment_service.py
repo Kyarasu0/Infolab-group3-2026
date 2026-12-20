@@ -25,6 +25,7 @@ def _row_to_environment(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     reference = _reference(conn, row["id"])
     return {"id": row["id"], "name": row["name"], "sensor": row["sensor"], "note": row["note"], "active": bool(row["active"]),
             "calibration": {"usable_count": usable, "required": REQUIRED, "ready": reference is not None, "reference": reference},
+            "threshold": threshold_summary(applied_threshold(conn, row["id"])),
             "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
 
@@ -133,5 +134,55 @@ def _reference(conn: sqlite3.Connection, environment_id: int) -> Optional[dict]:
 
 
 def get_reference(conn: sqlite3.Connection, environment_id: int) -> Optional[dict]:
+    """計測に渡す基準。閾値を決めた環境なら、その閾値(tuned)を優先する。なければ、準備の直近の中央値(なければ None)"""
     get_environment(conn, environment_id)
-    return _reference(conn, environment_id)
+    tuned = applied_threshold(conn, environment_id)
+    return tuned["result"]["reference"] if tuned else _reference(conn, environment_id)
+
+
+# ---------------------------------------------------------------------------
+# 環境の閾値(閾値決めの寿司打から探したもの)
+# ---------------------------------------------------------------------------
+def _threshold_row(row: Optional[sqlite3.Row]) -> Optional[dict]:
+    if row is None:
+        return None
+    return {"id": row["id"], "environment_id": row["environment_id"], "created_at": row["created_at"], "applied": bool(row["applied"]),
+            "result": json.loads(row["result_json"])}
+
+
+def applied_threshold(conn: sqlite3.Connection, environment_id: int) -> Optional[dict]:
+    """使うと決めた閾値(なければ None)"""
+    return _threshold_row(conn.execute("SELECT * FROM environment_thresholds WHERE environment_id = ? AND applied = 1 ORDER BY id DESC LIMIT 1",
+                                       (environment_id,)).fetchone())
+
+
+def latest_threshold(conn: sqlite3.Connection, environment_id: int) -> Optional[dict]:
+    """直近に探した閾値(使うと決めたかに関係なく)"""
+    return _threshold_row(conn.execute("SELECT * FROM environment_thresholds WHERE environment_id = ? ORDER BY id DESC LIMIT 1",
+                                       (environment_id,)).fetchone())
+
+
+def threshold_summary(threshold: Optional[dict]) -> Optional[dict]:
+    """画面に出す、閾値の要点(閾値・各回の比・全部が ±10% に入ったか)"""
+    if threshold is None:
+        return None
+    result = threshold["result"]
+    return {"id": threshold["id"], "created_at": threshold["created_at"], "applied": threshold["applied"],
+            "threshold_mg": result["threshold_mg"], "within": result["within"], "tolerance": result["tolerance"],
+            "games": result["games"], "based_on": result["reference"]["based_on"]}
+
+
+def save_threshold(conn: sqlite3.Connection, environment_id: int, result: dict) -> dict:
+    cursor = conn.execute("INSERT INTO environment_thresholds (environment_id, created_at, applied, result_json) VALUES (?, ?, 0, ?)",
+                          (environment_id, now_text(), json.dumps(result, ensure_ascii=False)))
+    return _threshold_row(conn.execute("SELECT * FROM environment_thresholds WHERE id = ?", (cursor.lastrowid,)).fetchone())
+
+
+def apply_threshold(conn: sqlite3.Connection, environment_id: int, threshold_id: int) -> dict:
+    """探した閾値を、この環境で使うと決める(前に使っていた閾値は、使わなくなる)"""
+    row = conn.execute("SELECT * FROM environment_thresholds WHERE id = ? AND environment_id = ?", (threshold_id, environment_id)).fetchone()
+    if row is None:
+        raise NotFound(f"閾値の結果が見つかりません: {threshold_id}")
+    conn.execute("UPDATE environment_thresholds SET applied = 0 WHERE environment_id = ?", (environment_id,))
+    conn.execute("UPDATE environment_thresholds SET applied = 1 WHERE id = ?", (threshold_id,))
+    return get_environment(conn, environment_id)

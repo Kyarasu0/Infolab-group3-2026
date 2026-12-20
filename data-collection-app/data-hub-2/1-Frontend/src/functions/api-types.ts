@@ -72,6 +72,7 @@ export interface Environment {
   note: string;                   // 置き場所・机・PC などの説明
   active: boolean;                // 使っているか
   calibration: EnvironmentCalibration;
+  threshold: EnvironmentThreshold | null;   // 閾値決めの寿司打から決めて、使っている閾値(なければ null)
   created_at: string;
   updated_at: string;
 }
@@ -89,6 +90,24 @@ export interface EnvironmentCalibrationRecord {
   id: number; environment_id: number; session_id: number | null; measured_at: string; usable: boolean;
   threshold_mg: number; noise_mg: number; ref_events: number | null;
   amp_max_g: number | null; centroid_lo_hz: number | null; centroid_hi_hz: number | null;
+}
+// 環境の閾値(閾値決めの寿司打から collect.py tune で探した結果)
+export interface ThresholdGameResult { id: number; answer: number; counted: number; ratio: number }    // ratio = 数えた数 ÷ 答え
+export interface EnvironmentThreshold {
+  id: number; created_at: string; applied: boolean;
+  threshold_mg: number;
+  within: boolean;                // 全部の回が、答えの ±tolerance に入ったか
+  tolerance: number;              // 0.1 = ±10%
+  games: ThresholdGameResult[];
+  based_on: number;               // 何回の閾値決めの寿司打から探したか
+}
+// 閾値決めの寿司打の記録1件(answer = 正しく打ったキーの数 + ミスタイプ数)
+export interface TuningGame { session_id: number; started_at: string; ended_at: string; answer: number }
+export interface EnvironmentTuning {
+  games: TuningGame[];            // 新しい順
+  games_max: number;              // 閾値を探すのに使う、直近の回数
+  applied: EnvironmentThreshold | null;
+  latest: EnvironmentThreshold | null;
 }
 // 登録するときに送るもの(sensor・note・active は省略できる)
 export interface EnvironmentInput { name: string; sensor?: SensorName; note?: string; active?: boolean }
@@ -129,6 +148,7 @@ export interface Session {
   before_values: AnswerItem[];    // スタートのときに答えた、開始前アンケート
   environment_id: number | null;  // 選んだ環境(選ばなければ null)
   environment_name: string | null;
+  tuning: boolean;                // 閾値決めの寿司打か
 }
 
 // 計測の準備(ノイズ設定)の段階

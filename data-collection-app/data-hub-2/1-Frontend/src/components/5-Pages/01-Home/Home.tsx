@@ -28,7 +28,8 @@ export function Home() {
         <BuildMode features={catalog.features} forms={catalog.forms} templates={templateState.templates} reloadTemplates={templateState.reload} reload={catalog.reload} navigation={navigation} actions={actions} />
       )}
       {!loading && navigation.mode === "register" && (
-        <RegisterMode users={catalog.users} environments={catalog.environments} reload={catalog.reload} navigation={navigation} actions={actions} />
+        <RegisterMode users={catalog.users} environments={catalog.environments} reload={catalog.reload} navigation={navigation} actions={actions}
+          onSessionStarted={async () => { await sessionState.refresh(); navigation.changeMode("input"); }} />
       )}
     </AppShell>
   );

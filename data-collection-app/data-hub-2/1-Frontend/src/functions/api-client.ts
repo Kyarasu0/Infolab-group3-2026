@@ -7,7 +7,7 @@
 
 import apiList from "@shared/api-list.json";
 import type {
-  AnswerRecord, AnswerValues, Calibration, Detection, Environment, EnvironmentCalibrationRecord, EnvironmentInput, EnvironmentUpdateInput, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
+  AnswerRecord, AnswerValues, Calibration, Detection, Environment, EnvironmentCalibrationRecord, EnvironmentInput, EnvironmentThreshold, EnvironmentTuning, EnvironmentUpdateInput, ExportResult, Feature, FeatureInput, Form, FormInput, FormTemplate, Session, User, UserCreateInput, UserUpdateInput,
 } from "@/functions/api-types";
 
 // APIの名前から、一覧の項目(メソッドとパス)を探す(なければ例外)
@@ -62,6 +62,11 @@ export const fetchEnvironments = () => callApi<Environment[]>("get_environments"
 export const fetchEnvironmentCalibrations = (id: number) => callApi<EnvironmentCalibrationRecord[]>("get_environment_calibrations", { environment_id: id }, undefined, { limit: 20 });
 export const createEnvironment = (input: EnvironmentInput) => callApi<Environment>("post_environment", {}, input);
 export const updateEnvironment = (id: number, changes: EnvironmentUpdateInput) => callApi<Environment>("put_environment", { environment_id: id }, changes);
+// 環境の閾値: 閾値決めの寿司打 → 閾値を探す → 使う
+export const fetchEnvironmentTuning = (id: number) => callApi<EnvironmentTuning>("get_environment_tuning", { environment_id: id });
+export const startTuningSession = (id: number) => callApi<Session>("post_environment_tuning_session", { environment_id: id });
+export const searchThreshold = (id: number) => callApi<EnvironmentThreshold>("post_environment_tuning_search", { environment_id: id });
+export const applyThreshold = (id: number, thresholdId: number) => callApi<Environment>("post_environment_threshold_apply", { environment_id: id, threshold_id: thresholdId });
 
 // フォーム
 export const fetchForms = () => callApi<Form[]>("get_forms");

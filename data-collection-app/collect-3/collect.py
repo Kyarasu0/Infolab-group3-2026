@@ -40,7 +40,7 @@ from collections import deque
 from datetime import datetime, timedelta
 import numpy as np
 
-VERSION = "0.4-4"
+VERSION = "0.4-5"
 DETECT_VERSION = "0.4"     # 打鍵の数え方の版。準備の結果（calibration）に残し、環境の基準がこの版で作られたかを確かめる
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, ".collect_state.json")
@@ -528,7 +528,7 @@ def check_against_reference(q, ref):
 def calibration_from_reference(q, ref):
     """基準を使うときの、計測に渡す calibration。閾値・タイピングの基準は環境の基準、ノイズ・レートは今回の静止の測定のもの"""
     calib = {k: ref[k] for k in ("threshold_g", "noise_threshold_g", "floor_ref_g", "gravity", "gravity_g", "amp_max_g", "centroid_lo_hz", "centroid_hi_hz",
-                                 "peak_median_g", "detect_version") if k in ref}
+                                 "peak_median_g", "detect_version", "tuned") if k in ref}
     calib.update(noise_mg=q["noise_mg"], effective_rate_hz=q["effective_rate_hz"], fifo_overflow=q["fifo_overflow"],
                  from_reference=True, reference_based_on=ref.get("based_on"), ref_events=None)
     return calib
@@ -638,14 +638,23 @@ def cmd_start(a):
     q = quiet_measure(CFG["calib_sec"], a.sensor)
     print(f"  静止時ノイズ {q['noise_mg']:.1f} mg　静止時から決めた閾値 {q['threshold_g'] * 1000:.1f} mg　重力 {q['gravity_g']:.2f} g")
     reference = load_reference(a.reference) if a.reference else None
-    if reference is not None:
+    if getattr(a, "tuning", False):                     # 閾値決めの寿司打: 閾値はあとで生データから探すので、タイピングの準備はしない
+        q["tuning"] = True
+        print("  閾値決めの計測です。30秒のタイピングは省きます（このあと寿司打を1ゲームしてください）")
+    elif reference is not None and reference.get("tuned"):
+        same, why = check_against_reference(q, reference)
+        q = calibration_from_reference(q, reference)
+        if not same:
+            print(f"  ⚠ 閾値を決めたときと違います（{why}）。センサを貼り直した・机を替えたときは、閾値を決め直してください")
+        print(f"  環境の閾値を使います（閾値決めの寿司打 {reference.get('based_on', '?')} 回から、{reference['threshold_g'] * 1000:.1f} mg）。30秒のタイピングは省きます")
+    elif reference is not None:
         same, why = check_against_reference(q, reference)
         if same:
             q = calibration_from_reference(q, reference)
             print(f"  環境の基準を使います（直近{reference.get('based_on', '?')}回の中央値）。30秒のタイピングは省きます")
         else:
             print(f"  ⚠ 環境の基準と違います（{why}）。今回は、タイピングの準備をします")
-    if not q.get("from_reference"):
+    if not q.get("from_reference") and not q.get("tuning"):
         print(f"\n続けて、ノイズ除去の基準を決めます。合図のあと{CFG['calib_typing_sec']:g}秒間、普段どおりに文章を打ってください")
         print("  ※ このターミナルではなく、Mac のメモやテキストエディットなど別のアプリに打ってください")
         for s in (3, 2, 1):
@@ -950,6 +959,95 @@ def cmd_export(a):
 
 
 # ======================================================================
+# ======================================================================
+# コマンド：tune（環境の閾値を、閾値決めの寿司打から探す）
+# ======================================================================
+TUNE_GRID_MG = (2.0, 10.0, 0.25)       # 粗く探す範囲（mg）。一番よいところの前後を 0.05 mg 刻みで探し直す
+TUNE_TOLERANCE = 0.10                  # 全部の回が、答えの ±10% に入れば「合っている」
+
+
+def _tune_load_game(data_dir, name, game):
+    """1回分の生データ（窓ごとの raw/*.npz をつなぐ）と、その回の静止の結果（meta.json）"""
+    t0, t1 = datetime.fromisoformat(game["started"]).timestamp(), datetime.fromisoformat(game["ended"]).timestamp()
+    ts, xs, calib = [], [], None
+    for day in sorted(glob_dirs(os.path.join(data_dir, name))):
+        for f in sorted(os.listdir(os.path.join(day, "raw")) if os.path.isdir(os.path.join(day, "raw")) else []):
+            z = np.load(os.path.join(day, "raw", f), allow_pickle=False)
+            t = float(z["t0"]) + z["t_rel"].astype(np.float64)
+            if t[-1] >= t0 and t[0] <= t1 + 5:
+                ts.append(t); xs.append(z["xyz"] * float(z["scale_g_per_lsb"]))
+        mp = os.path.join(day, "meta.json")
+        if os.path.exists(mp):
+            for sess in json.load(open(mp, encoding="utf-8")).get("sessions", []):
+                if datetime.fromisoformat(sess["started"]).timestamp() <= t1:
+                    if calib is None or sess["started"] > calib[0]:
+                        calib = (sess["started"], sess["calibration"])
+    if not ts or calib is None:
+        return None
+    order = np.argsort([t[0] for t in ts])
+    t = np.concatenate([ts[i] for i in order]); xyz = np.concatenate([xs[i] for i in order])
+    fs = 1.0 / np.median(np.diff(t))
+    hp, mag, env = preprocess(xyz, fs)
+    return {"id": game.get("id"), "answer": int(game["answer"]), "t": t, "hp": hp, "mag": mag, "env": env, "fs": fs,
+            "from": t0, "to": t1 + 5, "calib": calib[1]}
+
+
+def _tune_count(g, th, ranges):
+    """閾値 th で数えたときの、打鍵として残す振動（計測と同じ：ノイズ除去 → 離したときの振動を除く）"""
+    t, env, fs = g["t"], g["env"], g["fs"]
+    on = detect(t, env, th)
+    feats = event_features(g["hp"], g["mag"], fs, on)
+    cal = dict(g["calib"]); cal.update(ranges)
+    cal["noise_threshold_g"] = min(cal.get("noise_threshold_g", th), th)
+    flags = noise_flags(t, env, on, feats, fs, cal)
+    cand = [(i, f) for i, f, fl in zip(on, feats, flags) if not fl]
+    rel = release_flags([t[i] for i, _ in cand])
+    return [(t[i], f) for (i, f), r in zip(cand, rel) if not r and g["from"] <= t[i] <= g["to"]]
+
+
+def _tune_search(games, ranges):
+    """答えとの比の対数の二乗和が一番小さい閾値（どの回も同じくらい合うように）"""
+    def score(th):
+        return sum(math.log(max(len(_tune_count(g, th, ranges)), 1) / g["answer"]) ** 2 for g in games)
+    lo, hi, step = TUNE_GRID_MG
+    coarse = min(np.arange(lo, hi + 1e-9, step), key=lambda mg: score(mg / 1000))
+    fine = min(np.arange(max(lo, coarse - step), coarse + step + 1e-9, 0.05), key=lambda mg: score(mg / 1000))
+    return float(fine) / 1000
+
+
+def cmd_tune(a):
+    """閾値決めの寿司打（答えの打鍵数つき）の生データを、閾値を変えて数え直し、答えに一番合う閾値と、ノイズ除去の範囲を決める"""
+    req = json.load(open(a.input, encoding="utf-8"))
+    games = [g for g in (_tune_load_game(req["data_dir"], req["name"], game) for game in req["games"]) if g is not None]
+    missing = [game.get("id") for game in req["games"] if not any(g["id"] == game.get("id") for g in games)]
+    if not games:
+        print(json.dumps({"ok": False, "reason": "生データが見つかりませんでした", "missing": missing}, ensure_ascii=False)); return
+    # 1. ノイズ除去の範囲を使わずに探す → 2. その閾値で残した振動から、範囲を決める → 3. 範囲を入れて、探し直す
+    th = _tune_search(games, {})
+    kept = [f for g in games for _, f in _tune_count(g, th, {})]
+    peaks = np.array([f[0] for f in kept]); cens = np.array([f[1] for f in kept if np.isfinite(f[1])])
+    ranges = {}
+    if len(kept) >= CFG["min_ref_events"] and len(cens) >= CFG["min_ref_events"]:
+        ranges = {"amp_max_g": float(np.percentile(peaks, 99) * CFG["amp_limit_mult"]),
+                  "centroid_lo_hz": float(np.percentile(cens, 2.5) * (1 - CFG["freq_range_margin"])),
+                  "centroid_hi_hz": float(np.percentile(cens, 97.5) * (1 + CFG["freq_range_margin"]))}
+        th = _tune_search(games, ranges)
+    results = []
+    for g in games:
+        n = len(_tune_count(g, th, ranges))
+        results.append({"id": g["id"], "answer": g["answer"], "counted": n, "ratio": round(n / g["answer"], 4)})
+    cals = [g["calib"] for g in games]
+    med = lambda key: float(np.median([c[key] for c in cals]))
+    gravity = [float(np.median([c["gravity"][k] for c in cals])) for k in range(3)]
+    reference = {"threshold_g": th, "noise_threshold_g": min(med("threshold_g"), th), "noise_mg": med("noise_mg"), "floor_ref_g": med("floor_ref_g"),
+                 "effective_rate_hz": med("effective_rate_hz"), "gravity": gravity, "gravity_g": float(np.linalg.norm(gravity)),
+                 "amp_max_g": ranges.get("amp_max_g"), "centroid_lo_hz": ranges.get("centroid_lo_hz"), "centroid_hi_hz": ranges.get("centroid_hi_hz"),
+                 "peak_median_g": float(np.median(peaks)) if len(peaks) else None,
+                 "detect_version": DETECT_VERSION, "tuned": True, "based_on": len(games)}
+    print(json.dumps({"ok": True, "threshold_mg": round(th * 1000, 2), "within": all(abs(r["ratio"] - 1) <= TUNE_TOLERANCE for r in results),
+                      "tolerance": TUNE_TOLERANCE, "games": results, "missing": missing, "reference": reference, "version": VERSION}, ensure_ascii=False))
+
+
 def main():
     p = argparse.ArgumentParser(description="打鍵データ収集プログラム（試験版）")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -963,6 +1061,9 @@ def main():
     s.add_argument("--sensor", choices=list(SENSORS), default="adxl345", help="使うセンサ（adxl345 / adxl355）")
     s.add_argument("--reference", default="", help="環境の基準の JSON（data-hub-2 が渡す）。静止の短い確認が基準に近ければ、30秒のタイピングを省く")
     s.add_argument("--bandpass", type=float, nargs=2, metavar=("LO", "HI"), help="検出に使う周波数を絞る（例：--bandpass 40 220）。省略時は絞らない")
+    s.add_argument("--tuning", action="store_true", help="閾値決めの計測（data-hub-2 が使う）。静止5秒だけ測り、タイピングの準備はしない")
+    tu = sub.add_parser("tune", help="閾値決めの計測の生データから、答えの打鍵数に合う閾値を探す（data-hub-2 が使う。結果は JSON）")
+    tu.add_argument("--input", required=True, help="JSON：{data_dir, name, games: [{id, started, ended, answer}]}")
     sub.add_parser("status", help="動作状況")
     sub.add_parser("stop", help="計測を止める")
     e = sub.add_parser("export", help="zip にまとめる")
@@ -970,7 +1071,7 @@ def main():
     e.add_argument("--name"); e.add_argument("--date", help="日付（例：2026-11-25）"); e.add_argument("--no-raw", action="store_true")
     sub.add_parser("run", help="（start から自動で使われる。直接は使わない）")
     a = p.parse_args()
-    {"check": cmd_check, "start": cmd_start, "status": cmd_status, "stop": cmd_stop, "export": cmd_export, "run": cmd_run}[a.cmd](a)
+    {"check": cmd_check, "start": cmd_start, "status": cmd_status, "stop": cmd_stop, "export": cmd_export, "run": cmd_run, "tune": cmd_tune}[a.cmd](a)
 
 
 if __name__ == "__main__":

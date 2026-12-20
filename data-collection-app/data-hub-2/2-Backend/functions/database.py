@@ -34,6 +34,13 @@ CREATE TABLE IF NOT EXISTS environment_calibrations (   -- 環境ごとの、計
     usable INTEGER NOT NULL,                       -- 基準に使えるか(タイピングの基準が取れ、ノイズが大きすぎない)
     values_json TEXT NOT NULL                      -- collect.py の calibration(閾値・ノイズ・重力・大きさの上限・周波数の範囲など)
 );
+CREATE TABLE IF NOT EXISTS environment_thresholds (   -- 環境の閾値(閾値決めの寿司打から collect.py tune で探した結果)。applied = 1 の最新が、使う閾値
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    environment_id INTEGER NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    applied INTEGER NOT NULL DEFAULT 0,
+    result_json TEXT NOT NULL                      -- collect.py tune の結果(閾値・各回の比・計測に渡す基準 reference)
+);
 CREATE TABLE IF NOT EXISTS features (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,

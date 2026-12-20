@@ -31,7 +31,7 @@ def enabled() -> bool:
     return backend_settings.collect_enabled()
 
 
-def _command(*args: str) -> list:
+def command(*args: str) -> list:
     # collect.py は、ラズパイの python3(numpy・smbus2 入り)で動かす。このバックエンドの仮想環境の python ではない
     base = shlex.split(os.getenv("COLLECT_COMMAND", "")) or ["python3", "collect.py"]
     return [*base, *args]
@@ -62,7 +62,7 @@ def _make_sure_stopped() -> None:
     for _ in range(3):
         if _collect_pid() is None:
             return
-        subprocess.run(_command("stop"), cwd=backend_settings.COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+        subprocess.run(command("stop"), cwd=backend_settings.COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
 
 
 def _stop_sensing_app() -> None:
@@ -95,12 +95,13 @@ REFERENCE_FILE = "environment_reference.json"
 
 
 def _reference_args(environment_id: Optional[int], use_reference: bool) -> list:
-    """環境の基準ができていれば、collect.py start に渡す引数(--reference <ファイル>)。基準を使わないとき・無いときは、空"""
-    if environment_id is None or not use_reference:
+    """環境の基準ができていれば、collect.py start に渡す引数(--reference <ファイル>)。基準を使わないとき・無いときは、空
+    閾値を決めた環境(tuned)は、準備をやり直すときも、その閾値を使う(タイピングの準備はしない)"""
+    if environment_id is None:
         return []
     with database.connect() as conn:
         reference = environment_service.get_reference(conn, environment_id)
-    if reference is None:
+    if reference is None or not (use_reference or reference.get("tuned")):
         return []
     path = backend_settings.COLLECT_DIR / REFERENCE_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -108,7 +109,7 @@ def _reference_args(environment_id: Optional[int], use_reference: bool) -> list:
     return ["--reference", str(path)]
 
 
-def _start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None, use_reference: bool = True) -> None:
+def _start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None, use_reference: bool = True, tuning: bool = False) -> None:
     pending = _stopping.get(collect_name)
     if pending and pending.is_alive():                        # 止まるのを待ってから、始める
         pending.join(timeout=70)
@@ -124,24 +125,25 @@ def _start(session_id: int, collect_name: str, data_dir, environment_id: Optiona
         offset = log_path.stat().st_size if log_path.exists() else 0       # 今回の起動で書かれた分だけを読む
         log = open(log_path, "a", encoding="utf-8")
         process = subprocess.Popen(
-            _command("start", "--name", collect_name, "--mac", os.getenv("COLLECT_MAC", ""), "--data-dir", str(data_dir),
-                     "--sensor", sensor, *_reference_args(environment_id, use_reference)), cwd=backend_settings.COLLECT_DIR,
+            command("start", "--name", collect_name, "--mac", os.getenv("COLLECT_MAC", ""), "--data-dir", str(data_dir),
+                     "--sensor", sensor, *(["--tuning"] if tuning else _reference_args(environment_id, use_reference))), cwd=backend_settings.COLLECT_DIR,
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
             env={**os.environ, "PYTHONUNBUFFERED": "1"})         # 合図の行が、すぐログに出るようにする
         _starting[session_id] = process
         started_at = time.time()
-        on_done = None if environment_id is None else (lambda phase: _save_calibration(session_id, environment_id, phase, started_at))
+        on_done = None if environment_id is None or tuning else (lambda phase: _save_calibration(session_id, environment_id, phase, started_at))
         calibration_status.watch(session_id, log_path, offset, process, on_done)
     except Exception as error:                                # 計測が始められなくても、フォームの動作は止めない
         calibration_status.mark_error(session_id, f"計測を始められませんでした: {error}")
 
 
-def start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None, use_reference: bool = True) -> bool:
-    """計測を始める(すぐ返る。準備の進み具合は calibration_status で読む)。環境の基準があれば、30秒のタイピングを省く(use_reference=False なら、必ず準備する)"""
+def start(session_id: int, collect_name: str, data_dir, environment_id: Optional[int] = None, use_reference: bool = True, tuning: bool = False) -> bool:
+    """計測を始める(すぐ返る。準備の進み具合は calibration_status で読む)。環境の基準があれば、30秒のタイピングを省く(use_reference=False なら、必ず準備する)
+    tuning=True: 閾値決めの寿司打(静止5秒だけ測り、タイピングの準備はしない。閾値は、あとで生データから探す)"""
     if not enabled():
         return False
     calibration_status.mark_preparing(session_id)             # 前回の準備の結果が、画面に残らないようにする
-    threading.Thread(target=_start, args=(session_id, collect_name, data_dir, environment_id, use_reference), daemon=True, name=f"collect-start-{session_id}").start()
+    threading.Thread(target=_start, args=(session_id, collect_name, data_dir, environment_id, use_reference, tuning), daemon=True, name=f"collect-start-{session_id}").start()
     return True
 
 
@@ -155,7 +157,7 @@ def _stop(session_id: int, collect_name: str) -> None:
             pass
         calibration_status.mark_error(session_id, "準備の途中で止めました")
     try:
-        subprocess.run(_command("stop"), cwd=backend_settings.COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+        subprocess.run(command("stop"), cwd=backend_settings.COLLECT_DIR, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
     except Exception as error:
         print(f"[collect] {collect_name}: 計測を止められませんでした: {error}", flush=True)
 

@@ -31,6 +31,7 @@ export function saveSelectedEnvironmentId(environmentId: number | null): void {
 
 // 準備の貯まり具合の説明(例: 基準あり(5回の中央値) / 準備 3/5回)
 export function calibrationText(environment: Environment): string {
+  if (environment.threshold) return `閾値 ${environment.threshold.threshold_mg.toFixed(1)} mg`;
   const { ready, usable_count, required, reference } = environment.calibration;
   return ready ? `基準あり(直近${reference?.based_on ?? required}回の中央値)` : `準備 ${usable_count}/${required}回`;
 }

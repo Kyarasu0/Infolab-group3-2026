@@ -1,0 +1,6 @@
+# 計測が動いているあいだに作られるファイル(ラズパイごとに違うので、git に入れない)
+.collect_state.json
+start_by_data_hub_2.log
+environment_reference.json
+tune_request.json
+data/

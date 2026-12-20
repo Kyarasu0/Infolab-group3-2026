@@ -97,3 +97,23 @@ def test_許容範囲の内側と外側の境目(module):
     assert not ok and "静止時ノイズ" in why
     ok, why = module.check_against_reference(_quiet(noise_mg=33.0 * 0.70), REFERENCE)                       # 小さすぎるのも、違う(センサの接触が変わった)
     assert not ok
+
+
+def test_閾値決めの計測は_静止だけ測り_タイピングの準備をしない(module, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(module, "quiet_measure", lambda sec, sensor: _quiet())
+    monkeypatch.setattr(module, "record", lambda sec, sensor: (_ for _ in ()).throw(RuntimeError("タイピングの計測に入った")))
+    args = _args(tmp_path); args.tuning = True
+    module.cmd_start(args)
+    out = capsys.readouterr().out
+    assert "閾値決めの計測です" in out and "打ってください" not in out and "計測を始めました" in out
+    calibration = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["calibration"]
+    assert calibration["tuning"] is True and calibration["threshold_g"] == 0.158
+
+
+@pytest.mark.parametrize("quiet,warned", [(_quiet(), False), (_quiet(gravity=(0.20, 0.01, 0.98)), True)])
+def test_閾値を決めた環境は_静止がずれても_その閾値を使い_タイピングの準備をしない(module, monkeypatch, tmp_path, capsys, quiet, warned):
+    typing_calls, out = _run(module, monkeypatch, tmp_path, quiet, _write_reference(tmp_path, tuned=True, threshold_g=0.0046), capsys)
+    assert typing_calls == [] and "環境の閾値を使います" in out and "4.6 mg" in out
+    assert ("閾値を決めたときと違います" in out) is warned
+    calibration = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["calibration"]
+    assert calibration["tuned"] is True and calibration["threshold_g"] == 0.0046

@@ -12,6 +12,10 @@
     {"name": "put_environment", "method": "PUT", "path": "/api/environments/{environment_id}", "handler_file": "put-environment.py", "description": "環境の名前・センサ・メモ・使っているかを直す(送った項目だけ書き換える。使わなくなった環境は、active を false にする)"},
 
     {"name": "get_environment_calibrations", "method": "GET", "path": "/api/environments/{environment_id}/calibrations", "handler_file": "get-environment-calibrations.py", "description": "環境で測った、計測の準備(静止+タイピング)の結果を、新しい順に返す(基準に使えたかつき。limit で件数を指定)"},
+    {"name": "get_environment_tuning", "method": "GET", "path": "/api/environments/{environment_id}/tuning", "handler_file": "get-environment-tuning.py", "description": "環境の閾値の状態(閾値決めの寿司打の記録・使っている閾値・直近に探した結果)を返す"},
+    {"name": "post_environment_tuning_session", "method": "POST", "path": "/api/environments/{environment_id}/tuning-sessions", "handler_file": "post-environment-tuning-session.py", "status_code": 201, "description": "閾値決めの寿司打を始める(静止5秒だけ測り、タイピングの準備はしない。研究用のデータとは別に保存する)"},
+    {"name": "post_environment_tuning_search", "method": "POST", "path": "/api/environments/{environment_id}/tuning/search", "handler_file": "post-environment-tuning-search.py", "description": "直近の閾値決めの寿司打の生データを数え直し、答えの打鍵数に一番合う閾値を探して残す(1分ほどかかる)"},
+    {"name": "post_environment_threshold_apply", "method": "POST", "path": "/api/environments/{environment_id}/thresholds/{threshold_id}/apply", "handler_file": "post-environment-threshold-apply.py", "description": "探した閾値を、その環境で使う(以降、その環境の計測は、静止5秒だけで始まり、この閾値で数える)"},
 
     {"name": "get_features", "method": "GET", "path": "/api/features", "handler_file": "get-features.py", "description": "特徴量の一覧を返す(使われているフォームの数つき)"},
     {"name": "post_feature", "method": "POST", "path": "/api/features", "handler_file": "post-feature.py", "status_code": 201, "description": "特徴量を新しく作る"},

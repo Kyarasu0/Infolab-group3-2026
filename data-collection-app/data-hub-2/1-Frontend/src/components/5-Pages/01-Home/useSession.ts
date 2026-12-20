@@ -15,7 +15,7 @@ export function useSession(onError: (reason: unknown) => void) {
   }, [refresh, onError]);
 
   return {
-    session, loaded,
+    session, loaded, refresh,
     start: async (formId: number, userId: string, beforeValues: AnswerValues, environmentId: number | null) => {
       await startSession(formId, userId, beforeValues, environmentId);
       await refresh();

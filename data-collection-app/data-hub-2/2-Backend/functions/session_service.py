@@ -29,6 +29,7 @@ def _row_to_session(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "sensor": backend_settings.collect_sensor() if row["collect_enabled"] else None,      # 今の設定(記録のセンサは、計測データの meta.json に残る)
         "before_values": json.loads(row["before_values_json"]),
         "environment_id": row["environment_id"], "environment_name": _environment_name(conn, row["environment_id"]),
+        "tuning": bool(folder and folder["data_folder"] == form_service.TUNING_FOLDER),       # 閾値決めの寿司打か
     }
 
 
@@ -57,11 +58,9 @@ def active_session(conn: sqlite3.Connection) -> Optional[dict]:
     return None if row is None else _row_to_session(conn, row)
 
 
-def start_session(conn: sqlite3.Connection, form_id: int, user_id: str, before_values: dict, environment_id: Optional[int] = None) -> dict:
-    # 1. 登録済みで、参加中の利用者(利用者IDが、計測データのフォルダ名 = collect.py の --name になる)
-    user = user_service.require_active_user(conn, user_id)
-
-    # 1.5 選んだ環境(登録済みで、使っていて、センサがこのラズパイのセンサと同じ)
+def check_can_start(conn: sqlite3.Connection, environment_id: Optional[int]) -> None:
+    """作業を始められるか(選んだ環境が使えて、ほかの作業・data-hub の計測が動いていない)。始められなければ例外"""
+    # 1. 選んだ環境(登録済みで、使っていて、センサがこのラズパイのセンサと同じ)
     if environment_id is not None:
         environment = environment_service.get_environment(conn, environment_id)
         if not environment["active"]:
@@ -74,6 +73,14 @@ def start_session(conn: sqlite3.Connection, form_id: int, user_id: str, before_v
         raise Conflict("作業中のものがあります。先に、作業終わり(または中止)にしてください")
     if collector.collect1_running():
         raise Conflict("data-hub の計測(collect)が動いています。先に、そちらを止めてください(センサは、同時に1つのプログラムしか読めません)")
+
+
+def start_session(conn: sqlite3.Connection, form_id: int, user_id: str, before_values: dict, environment_id: Optional[int] = None) -> dict:
+    # 1. 登録済みで、参加中の利用者(利用者IDが、計測データのフォルダ名 = collect.py の --name になる)
+    user = user_service.require_active_user(conn, user_id)
+
+    # 2. 環境・ほかの作業の確認
+    check_can_start(conn, environment_id)
 
     # 3. 開始前アンケートの答えを検査する(アンケートが無いフォームでは、答えは要らない)
     form = form_service.get_form(conn, form_id)
@@ -141,7 +148,8 @@ def recalibrate(conn: sqlite3.Connection, session_id: int) -> dict:
         raise Conflict("この PC では計測を動かしていません(試し用)")
     data_dir = backend_settings.ML_DATA_DIR / session["data_folder"]
     collector.stop(session_id, session["user_id"])
-    collector.start(session_id, session["user_id"], data_dir, session["environment_id"], use_reference=False)          # 止まるのを待ってから始める(collector の中で待つ)
+    collector.start(session_id, session["user_id"], data_dir, session["environment_id"], use_reference=False,
+                    tuning=session["data_folder"] == form_service.TUNING_FOLDER)          # 止まるのを待ってから始める(collector の中で待つ)
     return calibration_status.status(session_id)
 
 
