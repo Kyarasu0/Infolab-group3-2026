@@ -69,6 +69,6 @@ def test_離したときの振動を数えない(monkeypatch):
 def test_速い打鍵は離したときとみなさない(monkeypatch):
     module = load_module(monkeypatch)
     fast = list(np.arange(0.5, 3.0, 0.12))                                      # 寿司打のような速さ(短い間隔が続く)
-    assert not any(module.release_flags(fast))
-    burst = [0.5, 0.62, 0.74, 2.0, 2.1]                                         # 3打の続き と、最後に孤立した2つ組
-    assert module.release_flags(burst) == [False, False, False, False, True]
+    assert not any(module.release_flags(fast)[:-1])                             # 続けて打っている途中は除かない(最後は、休みの直前なので除く)
+    word = [0.5, 0.62, 0.74, 0.86, 0.98, 2.0]                                   # 単語を打って、最後のキーを離した(0.98)あと、休み
+    assert module.release_flags(word) == [False, False, False, False, True, False]
