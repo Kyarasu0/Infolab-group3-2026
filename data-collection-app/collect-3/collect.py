@@ -40,7 +40,7 @@ from collections import deque
 from datetime import datetime, timedelta
 import numpy as np
 
-VERSION = "0.4-2"
+VERSION = "0.4-3"
 DETECT_VERSION = "0.4"     # 打鍵の数え方の版。準備の結果（calibration）に残し、環境の基準がこの版で作られたかを確かめる
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, ".collect_state.json")
@@ -59,6 +59,10 @@ CFG = {
     "key_th_ratio": 0.25,       # 打鍵の閾値 = 強い振動の大きさの中央値 × この値（静止時から決めた閾値より小さくはしない）
     "strong_mult": 3.0,         # 「強い振動」= 静止時から決めた閾値の何倍を超える振動か
     "min_strong_events": 10,    # 打鍵の閾値を決めるのに必要な強い振動の数（足りなければ静止時の閾値を使う）
+    # 離したときの振動（v0.4-3）：ゆっくり打つと、キーを離したときの揺れ（押してから 0.1〜0.2秒後）も 1回と数えていた
+    # （12/20 の確認：1秒に1回、50回打って 91回）。前後どちらにも休みがある、孤立した2つ組の後ろを、離したときとみなす
+    "release_near_sec": 0.2,    # 直前の打鍵からこの時間以内に来た振動で、
+    "release_quiet_sec": 0.3,   # その2つの前と後ろに、どちらもこの時間以上の休みがあれば、離したときの振動として除く
     "segment_gap_sec": 0.7,     # 打鍵間隔がこれ未満なら「続いた区間」としてつなぐ
     "peak_pre_sec": 0.03,       # ピークを探す範囲：打鍵の 30ms 前から
     "peak_post_sec": 0.13,      #                   130ms 後まで（合計約160ms）
@@ -530,6 +534,19 @@ def calibration_from_reference(q, ref):
     return calib
 
 
+def release_flags(times):
+    """各打鍵が「離したときの振動」か（True = 除く）。times は打鍵として残す候補の時刻（昇順）
+    直前の打鍵から release_near_sec 以内で、その2つの前と後ろに release_quiet_sec 以上の休みがあるもの（孤立した2つ組の後ろ）。
+    速いタイピングでは、短い間隔が続くので当てはまらない（12/20 の寿司打：114% → 113%。ゆっくり50回：182% → 102%）"""
+    near, quiet = CFG["release_near_sec"], CFG["release_quiet_sec"]
+    out = [False] * len(times)
+    for i in range(1, len(times)):
+        before = times[i - 1] - times[i - 2] if i >= 2 else np.inf
+        after = times[i + 1] - times[i] if i + 1 < len(times) else np.inf
+        out[i] = bool(times[i] - times[i - 1] < near and before >= quiet and after >= quiet)
+    return out
+
+
 def noise_flags(t, env, onsets, feats, fs, calib):
     """各振動について、ノイズ除去に引っかかったかを返す
     amplitude = 大きさの上限を超えた、frequency = 周波数の重心が範囲外、loud = 周りがうるさく閾値を上げた結果、閾値に届かない
@@ -758,6 +775,11 @@ def cmd_run(a):
         det = [i for i in onsets_all if ws <= t[i] < we]          # 閾値で検出したすべての振動
         det_feats = event_features(hp, mag, fs, det)
         flags = noise_flags(t, env, det, det_feats, fs, calib)    # ノイズ除去の対策に引っかかったか
+        # 離したときの振動（v0.4-3）。窓の外の前後の振動も、休みの判定に使う（窓の外は、ノイズ除去の前の検出で代用）
+        flag_of = dict(zip(det, flags))
+        cand = [i for i in onsets_all if not flag_of.get(i)]
+        rel = dict(zip(cand, release_flags([t[i] for i in cand])))
+        flags = [fl if fl or not rel.get(i) else "release" for i, fl in zip(det, flags)]
         keep = [k for k, fl in enumerate(flags) if not fl]
         onsets = [det[k] for k in keep]
         feats = [det_feats[k] for k in keep]

@@ -12,6 +12,7 @@ import styles from "./DetectionModal.module.css";
 const REASON_LABELS: Record<string, string> = {
   loud: "周りの揺れで上げた閾値に届かない(loud)",
   frequency: "周波数の重心が範囲外(frequency)",
+  release: "キーを離したときの振動(release)",
   amplitude: "大きさの上限を超えた(amplitude)",
 };
 

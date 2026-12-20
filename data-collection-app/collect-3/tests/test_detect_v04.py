@@ -54,3 +54,21 @@ def test_強い振動が少なければ_静止時の閾値のまま(monkeypatch)
     t, xyz = _typing([1.0, 2.0, 3.0], seconds=5.0)
     ref = module.typing_reference(t, xyz, FS, 0.002)
     assert ref["threshold_g"] == 0.002 and ref["strong_events"] < module.CFG["min_strong_events"]
+
+
+def test_離したときの振動を数えない(monkeypatch):
+    """ゆっくり打つと、押した 0.1〜0.2秒後に、離したときの振動が来る(12/20 の確認: 50回打って 91回)。孤立した2つ組の後ろを除く"""
+    module = load_module(monkeypatch)
+    slow = []
+    for k in np.arange(0.5, 10.5, 1.0):                                         # 1秒に1回: 押した → 0.12秒後に離した
+        slow += [k, k + 0.12]
+    flags = module.release_flags(slow)
+    assert flags == [False, True] * 10
+
+
+def test_速い打鍵は離したときとみなさない(monkeypatch):
+    module = load_module(monkeypatch)
+    fast = list(np.arange(0.5, 3.0, 0.12))                                      # 寿司打のような速さ(短い間隔が続く)
+    assert not any(module.release_flags(fast))
+    burst = [0.5, 0.62, 0.74, 2.0, 2.1]                                         # 3打の続き と、最後に孤立した2つ組
+    assert module.release_flags(burst) == [False, False, False, False, True]
