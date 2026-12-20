@@ -29,6 +29,7 @@
     {"name": "post_predict", "method": "POST", "path": "/api/predict", "handler_file": "post-predict.py", "mode": "predict", "description": "学習済みモデルで、疲労・ストレスを予測する(通知用バックエンドから呼ばれる)"},
   {"name": "post_ingest_windows", "method": "POST", "path": "/api/ingest/windows", "handler_file": "post-ingest-windows.py", "mode": "any", "description": "アンケート側から送られた5分の窓を、dataに保存する"},
   {"name": "post_ingest_session", "method": "POST", "path": "/api/ingest/session", "handler_file": "post-ingest-session.py", "mode": "any", "description": "アンケート側から送られた作業と答え(開始・休憩・終了)を、dataに保存する"},
+  {"name": "put_ingest_file", "method": "PUT", "path": "/api/ingest/file", "handler_file": "put-ingest-file.py", "mode": "any", "description": "data-hub-2 から送られた計測のファイル(sessions.json・windows.csv・raw など)を、ml/data/ の同じ場所に置く(全体用のみ)"},
   {"name": "get_ingest_summary", "method": "GET", "path": "/api/ingest/summary", "handler_file": "get-ingest-summary.py", "mode": "any", "description": "dataに入っている、人ごとの窓・作業・答えの件数を返す"},
   {"name": "get_process_status", "method": "GET", "path": "/api/process/status", "handler_file": "get-process-status.py", "mode": "any", "description": "作業終了を見て動く学習(選定→学習→予測の判定)の、見張りの状態と直近の実行を返す"},
   {"name": "post_process_run", "method": "POST", "path": "/api/process/run", "handler_file": "post-process-run.py", "mode": "train", "description": "終了した作業の学習を、今すぐ1回動かす(force で、学習済みの作業も、もう一度)"},

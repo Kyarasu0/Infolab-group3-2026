@@ -12,17 +12,32 @@ APIの一覧(名前・メソッド・パス・担当のファイル)は、フロ
 2. 失敗(AppError)を、{"detail": 日本語の理由} のHTTPエラーにする
 3. APIの登録(api-list.json の各APIを、api/ の関数に結びつける)
 """
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from functions.api_list_loader import load_api_list
 from functions.api_registry import register_apis
-from functions.backend_settings import ALLOWED_ORIGINS
+from functions.backend_settings import ALLOWED_ORIGINS, UPLOAD_INTERVAL_SEC, UPLOAD_URL
 from functions.errors import AppError
+from functions.uploader import Uploader
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # 送り先(ML_GLOBAL_URL)があれば、計測のファイルを、全体用MLへ送る見張りを動かす(省略すると、送らない)
+    uploader = Uploader(UPLOAD_URL, UPLOAD_INTERVAL_SEC) if UPLOAD_URL else None
+    if uploader:
+        uploader.start()
+    yield
+    if uploader:
+        uploader.stop()
+
 
 # 1. アプリの作成
-app = FastAPI(title="data-hub-2 backend")
+app = FastAPI(title="data-hub-2 backend", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 

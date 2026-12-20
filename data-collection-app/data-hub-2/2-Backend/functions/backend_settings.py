@@ -29,3 +29,14 @@ SENSORS = ("adxl345", "adxl355")
 def collect_sensor() -> str:
     """COLLECT_SENSOR の値(小文字にそろえる)。省略すると adxl345(collect.py の既定と同じ)"""
     return os.getenv("COLLECT_SENSOR", "adxl345").strip().lower() or "adxl345"
+
+
+# 計測のファイルを、全体用MLへ送る(個人用と同じ ML_GLOBAL_URL を使う。省略すると、送らない)
+UPLOAD_URL = (os.environ.get("ML_GLOBAL_URL") or "").rstrip("/") or None
+UPLOAD_INTERVAL_SEC = float(os.environ.get("DATA_HUB2_UPLOAD_INTERVAL_SEC", 60))
+UPLOAD_SETTLE_SEC = float(os.environ.get("DATA_HUB2_UPLOAD_SETTLE_SEC", 30))     # 最後に書き換えてから、これだけ経ったファイルだけ送る(collect-2 が書いている途中のものを送らない)
+
+
+def upload_state_path() -> Path:
+    """どのファイルを、どの大きさ・時刻で送ったかの記録(データベースと同じフォルダ)"""
+    return DB_PATH.with_name("upload-state.json")
