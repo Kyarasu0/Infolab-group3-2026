@@ -106,6 +106,31 @@ ML_GLOBAL_URL=http://サーバーのアドレス:8002 data-collection-app/start.
 - 作業の番号は、利用者ごとに 1 から始まるので、全員分を入れる全体用では重なる。送るときに、`crc32(利用者ID) × 1,000,000 + 元の番号` にする(元の番号は、1,000,000 で割った余り)
 - 個人用だけを起動した場合は、`ML_USER_ID` で対象の人を絞れる(送るのも、その人の作業だけ)
 
+## 全体用サーバー(Jetson)の設定メモ(2026-12-20)
+全体用ML(`start.sh server`)は、Jetson Xavier NX(JetPack 5.1 / R35.6)で動かしている。
+
+| 項目 | 内容 |
+|---|---|
+| つなぎ方 | `ssh infolab-group3@10.1.128.93`(VPN経由。ユーザー名 `infolab-group3`、デバイス名 `infolab-group3-jetson`) |
+| 置き場所 | `~/data-collection-app/`(PCから `rsync` で送った。`.venv`・`node_modules`・`ml/data/*.db`・`*.npz` は送っていない) |
+| 全体用の画面 / API | `http://10.1.128.93:5173` / `http://10.1.128.93:8002`(`/docs`、`/api/health`) |
+| 各ラズパイ(pi)の送り先 | `ML_GLOBAL_URL=http://10.1.128.93:8002 ./start.sh pi`(各ラズパイの `~/.bashrc` に `export` しておくと毎回打たなくてよい) |
+
+起動(Jetsonに入ってから。SSHを切っても動き続ける。**再起動すると止まるので、もう一度**):
+```bash
+cd ~/data-collection-app && (setsid nohup ./start.sh server > /tmp/server.log 2>&1 < /dev/null &)
+tail /tmp/server.log          # 起動のログ
+curl localhost:8002/api/health   # {"status":"ok","mode":"train"} なら動いている
+```
+止めるときは `~/data-collection-app/stop.sh`。
+
+**最初につまずいた点**
+- **ディスクが 16GB で満杯だった**: SDカードは 64GB なのに、OSのパーティション(`mmcblk0p1`)が 16GB のままだった。`sudo parted /dev/mmcblk0 resizepart 1 100%` と `sudo resize2fs /dev/mmcblk0p1` で、58GB に広げた(起動したまま、中身は消えない。後ろに空きが続いていることを `parted ... print free` で確かめてから行う)
+- **Node.js が無い**: Vite 8 は Node 20.19 以上が要る。管理者権限なしで、`node-v22.x-linux-arm64.tar.xz` を `~/apps/node` に展開した(`start.sh`・`setup.sh` は、`~/apps/node/bin` を自動で PATH に足す)
+- **`python3-venv` と `curl` が無い**: `sudo apt-get install -y python3-venv python3-pip curl`。`ml/start.sh` は、起動を待つのに `curl` を使う(無いと180秒後に「起動しませんでした」で止まる)
+- **Python は 3.8**: ml の依存は numpy・scikit-learn・fastapi だけ(torch は不要)で、3.8 で動いた
+- 全体用は、`ml/data/training_data.npz` が無い状態で始まる。ラズパイから作業のデータが届いて、全体用のDBに入るまで、学習はできない
+
 ## 学習済みモデルの構成JSON
 学習すると `artifacts/<シナリオ名>/architecture.json` ができ、各層の入出力数・パラメータ数・重みの統計、
 SVMのサポートベクター数、クラスタ数が見られます(API: `GET /scenarios/{name}/architecture`)。
